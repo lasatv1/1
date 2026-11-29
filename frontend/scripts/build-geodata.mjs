@@ -21,6 +21,7 @@
  * Usage: npm run geodata   (downloads sources into scripts/.cache on first run)
  */
 import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { topology } from 'topojson-server';
@@ -45,16 +46,33 @@ async function exists(p) {
   try { await access(p); return true; } catch { return false; }
 }
 
+/**
+ * Pinned SHA-256 of each Natural Earth v5.1.2 source. Downloads (and cached copies) that
+ * don't match are rejected, so a tampered or corrupted file can never reach the build.
+ */
+const SHA256 = {
+  ne_50m_admin_0_countries: '3e458fc036ad0a66411f2c1e6cac49c5d7bfb81cb1123bc513b22511a2b7fdeb',
+  ne_50m_admin_0_breakaway_disputed_areas: 'e91f0f9518b24355ceec6668f4df874d6f39db7d0bc9ec22d9b14429bfb6be01',
+  ne_50m_admin_0_boundary_lines_disputed_areas: '5bf5312a293cf038a367c2f150d34f295a3ccd2704affca26a1bbb1bb95bb64e',
+};
+
+function verify(name, bytes) {
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  if (digest !== SHA256[name]) throw new Error(`Checksum mismatch for ${name}: got ${digest}, expected ${SHA256[name]}`);
+  return bytes;
+}
+
 async function load(name) {
   const file = join(cacheDir, `${name}.geojson`);
   if (!(await exists(file))) {
     await mkdir(cacheDir, { recursive: true });
     const res = await fetch(`${NE_BASE}${name}.geojson`);
     if (!res.ok) throw new Error(`Failed to download ${name}: HTTP ${res.status}`);
-    await writeFile(file, Buffer.from(await res.arrayBuffer()));
-    console.log(`downloaded ${name}`);
+    // Verify before anything touches the disk.
+    await writeFile(file, verify(name, Buffer.from(await res.arrayBuffer())));
+    console.log(`downloaded and verified ${name}`);
   }
-  return JSON.parse(await readFile(file, 'utf8'));
+  return JSON.parse(verify(name, await readFile(file)).toString('utf8'));
 }
 
 const LAND_RADIUS = 1.0005; // keep in sync with src/lib/geo/globeGeometry.ts
