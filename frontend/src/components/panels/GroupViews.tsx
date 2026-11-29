@@ -11,6 +11,7 @@ import { severityOrder, severityLabel, severityColor } from '@/design/tokens';
 import { BarList, SeverityBar, TimeHistogram } from '@/components/charts/charts';
 import { EmptyState, SectionTitle, SeverityBadge, StatusDot, SOURCE_STATUS_LABEL, Kbd } from '@/components/common/ui';
 import { EventList } from './EventList';
+import { MyWatch } from '@/components/personal/Personal';
 import type { CountryStats, Severity, ThreatCategory } from '@/types/intel';
 
 function sumStats(list: CountryStats[], id: string): CountryStats {
@@ -203,6 +204,7 @@ export function GlobalOverview() {
   if (!dataset) return null;
   return (
     <div className="flex flex-col gap-5">
+      <MyWatch />
       <header>
         <p className="label-caps">Global overview</p>
         <p className="mt-1 text-sm text-ink-2">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Search, FlaskConical, RefreshCw, Radio, LogOut, Users } from 'lucide-react';
+import { Search, FlaskConical, RefreshCw, Radio, LogOut, Users, UserCog } from 'lucide-react';
 import { counterEnabled, subscribeCounter } from '@/lib/counter';
 import { InfoconBadge } from '@/components/panels/LiveViews';
 import { useAppStore, type Overlay } from '@/state/appStore';
@@ -107,6 +107,15 @@ export function TopBar() {
         )}
         <InfoconBadge />
         {counterEnabled && <VisitorBadge />}
+        <button
+          type="button"
+          onClick={() => setOverlay('profile')}
+          className="flex h-7 w-7 items-center justify-center rounded-sm border border-line bg-panel text-ink-3 hover:border-line-strong hover:text-ink"
+          aria-label="Personalize"
+          title="Personalize: home, watchlist, alerts"
+        >
+          <UserCog size={14} />
+        </button>
         <ThemeSwitch />
         <DataModeSwitch mode={mode} backend={backend} loading={status === 'loading'} />
         <button
@@ -130,19 +139,11 @@ export function TopBar() {
 /** Live page-open count (same counters as the sign-in page). */
 function VisitorBadge() {
   const [opens, setOpens] = useState<number | null>(null);
-  const [visitors, setVisitors] = useState<number | null>(null);
-  useEffect(() => {
-    const a = subscribeCounter('opens', setOpens);
-    const b = subscribeCounter('visitors', setVisitors);
-    return () => {
-      a();
-      b();
-    };
-  }, []);
+  useEffect(() => subscribeCounter('opens', setOpens), []);
   return (
     <div
       className="hidden h-7 items-center gap-1.5 whitespace-nowrap rounded-sm border border-line px-2 text-xs text-ink-2 xl:flex"
-      title={`Live: ${opens ?? '—'} page opens, ${visitors ?? '—'} unique visitors`}
+      title={`Live: ${opens ?? '—'} page opens`}
     >
       <Users size={13} className="text-ink-3" />
       <span className="tabular text-ink">{opens ?? '—'}</span>

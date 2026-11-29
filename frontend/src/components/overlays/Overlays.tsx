@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { Trash2, X, FlaskConical } from 'lucide-react';
 import { useAppStore } from '@/state/appStore';
+import { ProfileDialog } from '@/components/personal/Personal';
 import { useDataStore } from '@/state/dataStore';
 import { useDerivedStore } from '@/state/derivedStore';
 import { histogram } from '@/lib/data/aggregate';
@@ -38,6 +39,7 @@ export function Overlays() {
   if (overlay === 'analytics') return <Analytics />;
   if (overlay === 'investigations') return <Investigations />;
   if (overlay === 'about') return <About />;
+  if (overlay === 'profile') return <ProfileDialog />;
   return null;
 }
 

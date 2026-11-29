@@ -3,14 +3,13 @@
  * a server-sent-events stream for live updates. Only aggregate numbers are stored; no
  * IPs, cookies or identities are sent by this code.
  *
- * Counters: "opens" (every page load), "visitors" (first load per browser),
- * "failed-logins" (wrong username/password attempts).
+ * Counters: "opens" (every page load) and "failed-logins" (wrong username/password attempts).
  * Disabled unless VITE_COUNTER_NAMESPACE is set at build time; never counts localhost.
  */
 const BASE = 'https://abacus.jasoncameron.dev';
 const NS = (import.meta.env.VITE_COUNTER_NAMESPACE as string | undefined)?.trim() || '';
 
-export type CounterKey = 'opens' | 'visitors' | 'failed-logins';
+export type CounterKey = 'opens' | 'failed-logins';
 export const counterEnabled = NS.length > 0;
 
 const isLocal = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -28,12 +27,9 @@ export function recordVisit() {
   recorded = true;
   hit('opens');
   try {
-    if (!localStorage.getItem('cta.visited')) {
-      localStorage.setItem('cta.visited', '1');
-      hit('visitors');
-    }
+    localStorage.removeItem('cta.visited'); // retired unique-visitor marker
   } catch {
-    /* storage blocked: skip unique count */
+    /* ignore */
   }
 }
 

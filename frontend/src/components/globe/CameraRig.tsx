@@ -20,7 +20,8 @@ export function CameraRig() {
   const anim = useRef<{ from: Vector3; to: Vector3; d0: number; d1: number; t: number; dur: number } | null>(null);
 
   useEffect(() => {
-    camera.position.set(...cameraPositionFor(HOME.lng, HOME.lat, HOME.distance));
+    const h = useGlobeStore.getState().home ?? HOME;
+    camera.position.set(...cameraPositionFor(h.lng, h.lat, HOME.distance));
     camera.lookAt(0, 0, 0);
   }, [camera]);
 
@@ -37,7 +38,8 @@ export function CameraRig() {
           dir = new Vector3(...cameraPositionFor(cmd.lng, cmd.lat, 1));
           d1 = cmd.distance ?? Math.min(d0, 2.9);
         } else if (cmd.type === 'reset') {
-          dir = new Vector3(...cameraPositionFor(HOME.lng, HOME.lat, 1));
+          const h = useGlobeStore.getState().home ?? HOME;
+          dir = new Vector3(...cameraPositionFor(h.lng, h.lat, 1));
           d1 = HOME.distance;
         } else {
           dir = cur.clone().normalize();

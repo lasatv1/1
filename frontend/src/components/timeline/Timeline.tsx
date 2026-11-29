@@ -18,10 +18,14 @@ function UtcClock() {
     return () => clearInterval(t);
   }, []);
   const d = new Date(now);
+  const local = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   return (
-    <span className="mono tabular text-[15px] text-ink">
-      {pad(d.getUTCHours())}:{pad(d.getUTCMinutes())}:{pad(d.getUTCSeconds())}
-      <span className="ml-1 text-2xs text-ink-3">UTC</span>
+    <span className="flex flex-col items-end leading-tight">
+      <span className="mono tabular text-[15px] text-ink">
+        {pad(d.getUTCHours())}:{pad(d.getUTCMinutes())}:{pad(d.getUTCSeconds())}
+        <span className="ml-1 text-2xs text-ink-3">UTC</span>
+      </span>
+      <span className="mono tabular text-2xs text-ink-3">{local} local</span>
     </span>
   );
 }

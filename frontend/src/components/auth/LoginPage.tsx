@@ -138,7 +138,6 @@ export function LoginPage() {
 
 const LABELS: Array<{ key: CounterKey; label: string }> = [
   { key: 'opens', label: 'Page opens' },
-  { key: 'visitors', label: 'Unique visitors' },
   { key: 'failed-logins', label: 'Failed sign-ins' },
 ];
 
@@ -150,7 +149,7 @@ export function LiveCounters() {
     return () => subs.forEach((u) => u());
   }, []);
   return (
-    <div className="mt-4 grid grid-cols-3 gap-px overflow-hidden rounded-sm border border-[#1f1f1f] bg-[#1f1f1f]" aria-live="polite">
+    <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-[#1f1f1f] bg-[#1f1f1f]" aria-live="polite">
       {LABELS.map(({ key, label }) => (
         <div key={key} className="bg-[#070707] px-3 py-2.5">
           <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.06em] text-[#6e6e6a]">

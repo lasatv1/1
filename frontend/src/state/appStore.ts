@@ -47,7 +47,7 @@ export type Inspect =
   | { kind: 'event'; id: string }
   | { kind: 'live'; feed: string; id: string };
 
-export type Overlay = 'none' | 'analytics' | 'investigations' | 'about';
+export type Overlay = 'none' | 'analytics' | 'investigations' | 'about' | 'profile';
 
 export interface SavedInvestigation {
   id: string;

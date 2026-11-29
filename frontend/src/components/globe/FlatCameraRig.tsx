@@ -21,9 +21,11 @@ export function FlatCameraRig() {
 
   useEffect(() => {
     camera.up.set(0, 1, 0);
-    camera.position.set(FLAT_HOME.x, FLAT_HOME.y, FLAT_HOME.distance);
-    camera.lookAt(FLAT_HOME.x, FLAT_HOME.y, 0);
-    controls.current?.target.set(FLAT_HOME.x, FLAT_HOME.y, 0);
+    const h = useGlobeStore.getState().home;
+    const [x, y] = h ? [h.lng * DEG, h.lat * DEG] : [FLAT_HOME.x, FLAT_HOME.y];
+    camera.position.set(x, y, FLAT_HOME.distance);
+    camera.lookAt(x, y, 0);
+    controls.current?.target.set(x, y, 0);
   }, [camera]);
 
   useEffect(
@@ -40,7 +42,8 @@ export function FlatCameraRig() {
           to = new Vector3(cmd.lng * DEG, cmd.lat * DEG, 0);
           d1 = Math.min(d0, cmd.distance ? cmd.distance + 0.4 : 2.6);
         } else if (cmd.type === 'reset') {
-          to = new Vector3(FLAT_HOME.x, FLAT_HOME.y, 0);
+          const h = useGlobeStore.getState().home;
+          to = h ? new Vector3(h.lng * DEG, h.lat * DEG, 0) : new Vector3(FLAT_HOME.x, FLAT_HOME.y, 0);
           d1 = FLAT_HOME.distance;
         } else {
           d1 = Math.max(MIN_D, Math.min(MAX_D, d0 * cmd.factor));

@@ -15,6 +15,9 @@ interface GlobeState {
   hoveredConnection: string | null;
   command: CameraCommand | null;
   cameraDistance: number;
+  /** Personal home (lng, lat) used for the start view and "reset view". */
+  home: { lng: number; lat: number } | null;
+  setHome: (h: { lng: number; lat: number } | null) => void;
   setHoveredCountry: (id: string | null) => void;
   setHoveredConnection: (id: string | null) => void;
   flyTo: (lng: number, lat: number, distance?: number) => void;
@@ -30,6 +33,8 @@ export const useGlobeStore = create<GlobeState>((set, get) => ({
   hoveredConnection: null,
   command: null,
   cameraDistance: 3,
+  home: null,
+  setHome: (home) => set({ home }),
   setHoveredCountry: (id) => {
     if (get().hoveredCountry !== id) set({ hoveredCountry: id });
   },

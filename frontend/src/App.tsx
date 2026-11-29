@@ -6,6 +6,9 @@ import { startDerivedPipeline } from '@/state/derivedStore';
 import { subscribeToUpdates } from '@/lib/data/apiClient';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useLiveClock } from '@/hooks/useLiveClock';
+import { Toasts, useProximityAlerts } from '@/components/personal/Personal';
+import { useProfileStore } from '@/state/profileStore';
+import { useGlobeStore } from '@/state/globeStore';
 import { TopBar } from '@/components/shell/TopBar';
 import { StatsStrip } from '@/components/shell/StatsStrip';
 import { LeftPanel } from '@/components/panels/LeftPanel';
@@ -42,6 +45,16 @@ export function App() {
   const auth = useDataStore((s) => s.auth);
   useKeyboardShortcuts();
   useLiveClock();
+  useProximityAlerts();
+
+  // Personal home: start view and "reset view" go there (profile lives in this browser only).
+  const geo = useDataStore((s) => s.geo);
+  const home = useProfileStore((s) => s.home);
+  const startAtHome = useProfileStore((s) => s.startAtHome);
+  useEffect(() => {
+    const c = home ? geo?.byId.get(home) : undefined;
+    useGlobeStore.getState().setHome(c && startAtHome ? { lng: c.anchor[0], lat: c.anchor[1] } : null);
+  }, [geo, home, startAtHome]);
 
   // Responsive: desktop first; on narrower screens panels start collapsed so the globe
   // keeps priority, and they open as overlays rather than squeezing the viewport.
@@ -130,6 +143,7 @@ export function App() {
       <Timeline />
       <SearchPalette />
       <LiveFeedRunners />
+      <Toasts />
     </div>
   );
 }
