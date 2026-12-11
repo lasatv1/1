@@ -3,7 +3,7 @@
  * third-party intelligence APIs directly — keys stay server-side.
  */
 import type { CountryNetworkFacts, Dataset, IntelSource, ThreatEvent } from '@/types/intel';
-import { decryptSnapshot, type KdfParams } from '@/lib/auth/crypto';
+import { decryptSnapshot, type KdfParams, type KeyEnvelope } from '@/lib/auth/crypto';
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api';
 const MAX_EVENTS = 60_000;
@@ -91,11 +91,12 @@ export interface SnapshotMeta {
 
 /** Public meta.json of a login-protected snapshot: only key-derivation parameters. */
 export interface EncryptedSnapshotMeta {
-  schema: 2;
+  schema: 2 | 3;
   encrypted: true;
   file: string;
   cipher: 'AES-GCM';
   kdf: KdfParams;
+  envelopes?: KeyEnvelope[];
 }
 
 export type AnySnapshotMeta = SnapshotMeta | EncryptedSnapshotMeta;
@@ -135,7 +136,7 @@ export async function snapshotVersion(signal?: AbortSignal): Promise<string | nu
 export async function checkSnapshot(signal?: AbortSignal): Promise<AnySnapshotMeta | null> {
   try {
     const meta = await getStatic<AnySnapshotMeta>('meta.json', signal);
-    if (isEncrypted(meta)) return meta.kdf?.salt ? meta : null;
+    if (isEncrypted(meta)) return meta.envelopes?.length || meta.kdf?.salt ? meta : null;
     return meta.schema === 1 && meta.generatedAt ? meta : null;
   } catch {
     return null;

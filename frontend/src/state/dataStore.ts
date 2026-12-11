@@ -4,7 +4,7 @@ import type { GeoData } from '@/lib/geo/countries';
 import { loadGeoData } from '@/lib/geo/countries';
 import { generateDemoDataset } from '@/lib/data/demoDataset';
 import { checkHealth, checkSnapshot, isEncrypted, loadLiveDataset, loadSnapshotDataset, snapshotVersion, type EncryptedSnapshotMeta } from '@/lib/data/apiClient';
-import { b64ToBytes, bytesToB64, deriveKeyBytes, WrongCredentialsError } from '@/lib/auth/crypto';
+import { b64ToBytes, bytesToB64, deriveKeyBytes, unwrapDek, WrongCredentialsError } from '@/lib/auth/crypto';
 import { recordFailedLogin } from '@/lib/counter';
 
 /**
@@ -144,7 +144,9 @@ export const useDataStore = create<DataState>((set, get) => ({
   async login(username, password) {
     const meta = get().encryptedMeta;
     if (!meta) return;
-    const key = await deriveKeyBytes(username.trim(), password, meta.kdf);
+    const key = meta.envelopes?.length
+      ? await unwrapDek(username.trim(), password, meta.kdf, meta.envelopes)
+      : await deriveKeyBytes(username.trim(), password, meta.kdf);
     try {
       // Verify by actually decrypting; wrong credentials fail GCM authentication.
       const dataset = await loadSnapshotDataset(undefined, key);

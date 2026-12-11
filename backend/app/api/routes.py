@@ -106,6 +106,25 @@ async def ready(request: Request) -> JSONResponse:
     return JSONResponse(body, status_code=200 if ok else 503)
 
 
+@router.get("/health/feeds")
+async def feed_health(request: Request) -> dict:
+    """Per-feed sync status, last sync timestamp, and error summary."""
+    srcs = await _db(_store(request).sources)
+    return {
+        "feeds": [
+            {
+                "id": src.id,
+                "name": src.name,
+                "status": src.status,
+                "lastSyncAt": src.last_sync_at,
+                "recordCount": src.record_count,
+                "lastError": src.last_error,
+            }
+            for src in srcs
+        ]
+    }
+
+
 @router.get("/sources", response_model=list[IntelSource])
 async def sources(request: Request) -> Response:
     return await _cached(request, "sources", None, TTL_SOURCES, lambda: _db(_store(request).sources))

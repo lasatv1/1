@@ -53,12 +53,40 @@ def test_encrypted_export_is_unreadable_without_the_login(tmp_path, monkeypatch)
 
     assert sorted(f.name for f in tmp_path.iterdir()) == ["data.enc", "meta.json"]  # no plaintext files
     meta = json.loads((tmp_path / "meta.json").read_text())
-    assert meta["encrypted"] is True and meta["kdf"]["iterations"] >= 600_000
+    assert meta["encrypted"] is True and meta["schema"] == 3 and meta["kdf"]["iterations"] >= 600_000
+    assert len(meta["envelopes"]) == 1
+    assert b"admin" not in (tmp_path / "meta.json").read_bytes()
     blob = (tmp_path / "data.enc").read_bytes()
     assert b"8.8.4.4" not in blob and b"test-password" not in blob and b"test-password" not in (tmp_path / "meta.json").read_bytes()
-    bundle = decrypt_bundle(blob, "admin", "test-password", meta["kdf"])
+    bundle = decrypt_bundle(blob, "admin", "test-password", meta)
     assert bundle["events"]["items"][0]["srcIp"] == "8.8.4.4"
     with pytest.raises(InvalidTag):
-        decrypt_bundle(blob, "admin", "wrong", meta["kdf"])
-    with pytest.raises(InvalidTag):
-        decrypt_bundle(blob, "root", "test-password", meta["kdf"])
+        decrypt_bundle(blob, "admin", "wrong", meta)
+    with pytest.raises(ValueError):
+        decrypt_bundle(blob, "root", "test-password", meta)
+
+
+def test_multi_user_envelope_encryption(tmp_path, monkeypatch):
+    import pytest
+
+    from app.snapshot_crypto import decrypt_bundle
+
+    store = MemoryStore(retention_days=3650)
+    now = datetime.now(UTC)
+    raw = [{"ip_address": "8.8.4.4", "port": 443, "status": "online", "country": "US",
+            "first_seen": now.strftime("%Y-%m-%d %H:%M:%S"), "last_online": now.strftime("%Y-%m-%d")}]
+    store.upsert_events(FeodoAdapter(Settings(), GeoEnricher(None)).normalize(raw, now).events)
+    monkeypatch.setattr(export_mod, "open_store", lambda settings: store)
+    monkeypatch.setenv("CTA_SITE_USERS", "alice:alice-secret-123;bob:bob-secret-456")
+    monkeypatch.delenv("CTA_SITE_USER", raising=False)
+    monkeypatch.delenv("CTA_SITE_PASSWORD", raising=False)
+
+    asyncio.run(export_mod.export(tmp_path, days=30, sync=False, encrypt=True))
+
+    meta = json.loads((tmp_path / "meta.json").read_text())
+    blob = (tmp_path / "data.enc").read_bytes()
+    assert len(meta["envelopes"]) == 2
+    assert decrypt_bundle(blob, "alice", "alice-secret-123", meta)["events"]["items"][0]["srcIp"] == "8.8.4.4"
+    assert decrypt_bundle(blob, "bob", "bob-secret-456", meta)["events"]["items"][0]["srcIp"] == "8.8.4.4"
+    with pytest.raises(ValueError):
+        decrypt_bundle(blob, "charlie", "alice-secret-123", meta)

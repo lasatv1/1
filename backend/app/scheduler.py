@@ -12,6 +12,7 @@ from .intelligence.adapters.abuseipdb import AbuseIpdbAdapter
 from .intelligence.adapters.base import Adapter
 from .intelligence.adapters.cisa_kev import CisaKevAdapter
 from .intelligence.adapters.feodo import FeodoAdapter
+from .intelligence.adapters.ransomware import RansomwareLiveAdapter
 from .intelligence.adapters.otx import OtxAdapter
 from .intelligence.adapters.ripestat import RipeStatAdapter
 from .intelligence.adapters.urlhaus import UrlhausAdapter
@@ -28,6 +29,7 @@ USER_AGENT = "CyberThreatAtlas/0.1 (+threat-intel visualisation; read-only)"
 def build_adapters(settings: Settings, geo: GeoEnricher) -> list[Adapter]:
     return [
         FeodoAdapter(settings, geo),
+        RansomwareLiveAdapter(settings, geo),
         CisaKevAdapter(settings, geo),
         OtxAdapter(settings, geo),
         AbuseIpdbAdapter(settings, geo),

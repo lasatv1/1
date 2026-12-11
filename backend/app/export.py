@@ -90,16 +90,31 @@ async def export(out: Path, days: int, sync: bool, encrypt: bool = False) -> dic
         if encrypt:
             from .snapshot_crypto import encrypt_bundle  # noqa: PLC0415
 
-            user, password = os.environ.get("CTA_SITE_USER", ""), os.environ.get("CTA_SITE_PASSWORD", "")
-            if not user or not password:
-                raise SystemExit("--encrypt needs CTA_SITE_USER and CTA_SITE_PASSWORD in the environment")
+            users: list[tuple[str, str]] = []
+            if raw_users := os.environ.get("CTA_SITE_USERS", "").strip():
+                for entry in raw_users.split(";"):
+                    if ":" in entry:
+                        u, p = entry.split(":", 1)
+                        if u.strip() and p:
+                            users.append((u.strip(), p))
+            user, password = os.environ.get("CTA_SITE_USER", "").strip(), os.environ.get("CTA_SITE_PASSWORD", "")
+            if user and password:
+                users.append((user, password))
+            if not users:
+                raise SystemExit("--encrypt needs CTA_SITE_USER/CTA_SITE_PASSWORD or CTA_SITE_USERS in the environment")
             bundle = {"meta": meta, "sources": sources, "events": events_doc, "network": network}
-            blob, kdf = encrypt_bundle(bundle, user, password)
+            blob, meta_crypto = encrypt_bundle(bundle, users)
             tmp = out / "data.enc.tmp"
             tmp.write_bytes(blob)
             os.replace(tmp, out / "data.enc")
-            # Public meta reveals nothing about the data: only how to derive the key.
-            public = {"schema": ENCRYPTED_SCHEMA_VERSION, "encrypted": True, "file": "data.enc", "cipher": "AES-GCM", "kdf": kdf}
+            # Public meta reveals nothing about the data or usernames: only KDF params and wrapped DEKs.
+            public = {
+                "schema": 3,
+                "encrypted": True,
+                "file": "data.enc",
+                "cipher": "AES-GCM",
+                **meta_crypto,
+            }
             _write(out / "meta.json", public)
             return meta
 
