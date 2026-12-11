@@ -7,24 +7,8 @@
  */
 import { json2satrec } from '@/vendor/satellite';
 import { severityColor } from '@/design/tokens';
+import { fmtTime, getJson, hash, HOUR, MIN } from './helpers';
 import type { FeedContext, FeedResult, LiveEntity, LiveFeedDef, LiveLine } from './types';
-
-const SEC = 1000;
-const MIN = 60 * SEC;
-const HOUR = 60 * MIN;
-
-async function getJson<T>(url: string, signal: AbortSignal, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { signal, ...init });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as T;
-}
-
-const fmtTime = (t: number | string) => new Date(t).toISOString().replace('T', ' ').slice(0, 16) + 'Z';
-const hash = (s: string) => {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return (h >>> 0) / 4294967295;
-};
 
 /* --------------------------------------------------------------- Cyber: SANS ISC */
 
