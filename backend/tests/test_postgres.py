@@ -43,8 +43,6 @@ def _feodo(last_online: str):
     from app.intelligence.adapters.feodo import FeodoAdapter
     from app.intelligence.enrichment.geoip import GeoEnricher
 
-    raw = [{"ip_address": "8.8.4.4", "port": 443, "status": "online", "country": "US", "as_number": 15169,
-            "first_seen": "2026-11-01 08:00:00", "last_online": last_online, "malware": "QakBot"}]
     return FeodoAdapter(Settings(), GeoEnricher(None))
 
 

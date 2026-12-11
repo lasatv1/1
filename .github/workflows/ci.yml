@@ -21,6 +21,9 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r backend/requirements-dev.txt
+      - name: Lint
+        working-directory: backend
+        run: python -m ruff check app tests --select E,F,W,B,S --ignore E501,S101,S311,S608,B008 --target-version py312
       - name: Tests
         working-directory: backend
         run: python -m pytest -q

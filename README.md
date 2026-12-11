@@ -125,6 +125,7 @@ Security:
 - All API input is validated, CORS is GET-only against an allowlist, and per-IP rate limiting is on.
 - Security headers are set, errors are returned without internal detail, and logs are redacted.
 - Outbound requests are read-only and do not follow redirects.
+- **Public `/live` layers:** Live layers (`/live/*.json` — OpenSky, adsb.lol, AISStream, GDELT conflict, TeleGeography cables) are intentionally published in plaintext because they mirror public telemetry and contain no threat-intel credentials or private observations. Only the CTI snapshot (`snapshot/data.enc`) is envelope-encrypted.
 
 ## Tests
 

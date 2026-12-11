@@ -1,79 +1,72 @@
-"""ransomware.live public victim disclosure feed adapter (keyless).
+"""ransomware.live: public ransomware leak-site victim disclosures (keyless JSON API).
 
-Maps disclosed ransomware victim organizations to their reported country (`dst_country`).
-Never attributes attacker origin; only records the disclosed target country.
+Feed: https://api.ransomware.live/v2/recentvictims
+Each record is a *claim* by a ransomware group that it compromised an organisation in a
+given country. That is a victim location, not attacker origin: events carry only
+``dst_country`` and ``basis="attribution_claim"``, so they render as targets, never arcs.
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
-import hashlib
+from datetime import datetime
 from typing import Any
 
 import httpx
 
 from ...models import ThreatEvent
+from ..normalizers.common import country, event_id, parse_ts
 from .base import Adapter, NormalizedBatch
 
-FEED_URL = "https://api.ransomware.live/v2/recentvictims"
-
-
-def _parse_dt(raw: str | None, fallback: datetime) -> datetime:
-    if not raw:
-        return fallback
-    for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
-        try:
-            return datetime.strptime(raw[:26], fmt).replace(tzinfo=UTC)
-        except ValueError:
-            continue
-    return fallback
+MAX_RECORDS = 500
 
 
 class RansomwareLiveAdapter(Adapter):
     id = "ransomware-live"
     name = "ransomware.live"
-    url = "https://www.ransomware.live"
+    url = "https://www.ransomware.live/"
+    feed = "https://api.ransomware.live/v2/recentvictims"
     categories = ["ransomware"]
-    attribution_method = "victim-disclosure-country"
+    attribution_method = "Victim country as claimed on ransomware leak sites (claim, not verified attribution)"
 
-    async def fetch(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
-        r = await client.get(FEED_URL, timeout=self.settings.request_timeout_s)
+    async def fetch(self, client: httpx.AsyncClient) -> Any:
+        r = await client.get(self.feed)
         r.raise_for_status()
-        data = r.json()
-        return data if isinstance(data, list) else []
+        return r.json()
 
-    def normalize(self, raw: list[dict[str, Any]], now: datetime) -> NormalizedBatch:
-        events: list[ThreatEvent] = []
-        skipped = 0
-        for item in raw[:500]:
-            if not isinstance(item, dict):
-                skipped += 1
+    def normalize(self, raw: Any, collected_at: datetime) -> NormalizedBatch:
+        batch = NormalizedBatch()
+        if not isinstance(raw, list):
+            batch.detail = "Unexpected feed format"
+            return batch
+        for row in raw[:MAX_RECORDS]:
+            if not isinstance(row, dict):
+                batch.skipped += 1
                 continue
-            raw_country = str(item.get("country") or "").strip().upper()
-            country = raw_country if len(raw_country) == 2 and raw_country.isalpha() else None
-            victim = str(item.get("victim") or item.get("post_title") or "").strip()
-            group = str(item.get("group_name") or item.get("group") or "unknown").strip()
-            if not country or not victim:
-                skipped += 1
+            cc = country(row.get("country"))
+            victim = str(row.get("victim") or row.get("post_title") or "").strip()[:200]
+            group = str(row.get("group") or row.get("group_name") or "unknown").strip()[:80]
+            when = parse_ts(row.get("attackdate")) or parse_ts(row.get("discovered")) or parse_ts(row.get("published"))
+            if not cc or not victim or not when:
+                batch.skipped += 1
                 continue
-            published = _parse_dt(item.get("published") or item.get("discovered"), now)
-            rec_id = f"{group}:{victim}:{published.date().isoformat()}"
-            events.append(
+            record_id = f"{group}:{victim}"
+            refs = [u for u in (row.get("url"), row.get("post_url")) if isinstance(u, str) and u.startswith("https://")]
+            batch.events.append(
                 ThreatEvent(
-                    id=hashlib.sha256(f"{self.id}:{rec_id}".encode()).hexdigest()[:24],
+                    id=event_id(self.id, record_id),
                     source_id=self.id,
-                    source_record_id=rec_id,
+                    source_record_id=record_id,
                     category="ransomware",
                     severity="high",
-                    confidence="medium",
-                    basis="reported_target",
-                    observed_at=published,
-                    collected_at=now,
-                    updated_at=now,
-                    dst_country=country,
-                    title=f"Ransomware disclosure: {victim} ({group})",
-                    summary=f"Victim {victim} in {country} listed by {group}.",
-                    tags=["ransomware", group],
-                    references=[str(item["post_url"])] if item.get("post_url") else [],
+                    confidence=60,  # unverified criminal claim
+                    observed_at=when,
+                    first_seen=when,
+                    last_seen=when,
+                    collected_at=collected_at,
+                    updated_at=collected_at,
+                    dst_country=cc,
+                    basis="attribution_claim",
+                    description=f"Ransomware group '{group}' claims a victim in {cc}: {victim}.",
+                    references=refs[:3],
                 )
             )
-        return NormalizedBatch(events=events, skipped=skipped)
+        return batch

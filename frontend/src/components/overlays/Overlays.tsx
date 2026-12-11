@@ -15,7 +15,7 @@ import type { ThreatCategory } from '@/types/intel';
 function Shell({ title, children, wide }: { title: string; children: ReactNode; wide?: boolean }) {
   const close = () => useAppStore.getState().setOverlay('none');
   return (
-    <div className="absolute inset-0 z-30 flex justify-center overflow-y-auto bg-bg/85 px-6 py-6 backdrop-blur-[2px]" onMouseDown={close}>
+    <div className="absolute inset-0 z-30 flex justify-center overflow-y-auto bg-bg/85 px-3 py-3 sm:px-6 sm:py-6 backdrop-blur-[2px]" onMouseDown={close}>
       <section
         role="dialog"
         aria-label={title}

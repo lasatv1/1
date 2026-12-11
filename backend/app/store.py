@@ -17,7 +17,7 @@ from bisect import bisect_left, bisect_right
 from datetime import UTC, datetime, timedelta
 
 from .intelligence.aggregation.relationships import aggregate
-from .models import CatalogEntry, CountryNetworkFacts, IntelSource, RelationshipAggregate, ThreatEvent
+from .models import CatalogEntry, CountryNetworkFacts, IntelSource, InvestigationIn, InvestigationOut, RelationshipAggregate, ThreatEvent
 
 
 class MemoryStore:
@@ -30,6 +30,8 @@ class MemoryStore:
         self._sources: dict[str, IntelSource] = {}
         self._network: dict[str, CountryNetworkFacts] = {}
         self._catalog: dict[str, list[CatalogEntry]] = {}
+        self._investigations: dict[int, InvestigationOut] = {}
+        self._inv_seq = 0
         self._retention = timedelta(days=retention_days)
         self.listeners: set[asyncio.Queue[dict]] = set()
 
@@ -129,6 +131,32 @@ class MemoryStore:
     def catalog(self, source_id: str) -> list[CatalogEntry]:
         with self._lock:
             return list(self._catalog.get(source_id, []))
+
+    # -- investigations ------------------------------------------------------
+    def list_investigations(self) -> list[InvestigationOut]:
+        with self._lock:
+            return sorted(self._investigations.values(), key=lambda i: i.created_at, reverse=True)
+
+    def get_investigation(self, inv_id: int) -> InvestigationOut | None:
+        with self._lock:
+            return self._investigations.get(inv_id)
+
+    def create_investigation(self, data: InvestigationIn) -> InvestigationOut:
+        with self._lock:
+            self._inv_seq += 1
+            item = InvestigationOut(
+                id=self._inv_seq,
+                title=data.title,
+                description=data.description,
+                target=data.target,
+                created_at=datetime.now(UTC),
+            )
+            self._investigations[item.id] = item
+            return item
+
+    def delete_investigation(self, inv_id: int) -> bool:
+        with self._lock:
+            return self._investigations.pop(inv_id, None) is not None
 
     # -- notifications -------------------------------------------------------
     def publish(self, message: dict) -> None:

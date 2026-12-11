@@ -46,6 +46,7 @@ jobs:
           # (and publishes nothing) if they are missing, so plaintext data is never published.
           CTA_SITE_USER: ${{ secrets.CTA_SITE_USER }}
           CTA_SITE_PASSWORD: ${{ secrets.CTA_SITE_PASSWORD }}
+          CTA_SITE_USERS: ${{ secrets.CTA_SITE_USERS }}
           CTA_OTX_API_KEY: ${{ secrets.CTA_OTX_API_KEY }}              # optional
           CTA_ABUSEIPDB_API_KEY: ${{ secrets.CTA_ABUSEIPDB_API_KEY }}  # optional
           CTA_ABUSECH_AUTH_KEY: ${{ secrets.CTA_ABUSECH_AUTH_KEY }}    # optional

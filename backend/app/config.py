@@ -47,9 +47,12 @@ class Settings(BaseSettings):
     # Optional MaxMind GeoLite2 Country database for IP → country enrichment.
     geolite2_country_db: str | None = None
 
+    # Comma-separated bearer tokens for write endpoints (POST/DELETE /api/investigations).
+    api_tokens: SecretStr | None = None
+
     @field_validator(
         "otx_api_key", "abuseipdb_api_key", "abusech_auth_key", "database_url", "database_password_file",
-        "redis_url", "geolite2_country_db", mode="before",
+        "redis_url", "geolite2_country_db", "api_tokens", mode="before",
     )
     @classmethod
     def _blank_is_unset(cls, v):
@@ -59,6 +62,12 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def api_token_list(self) -> list[str]:
+        if not self.api_tokens:
+            return []
+        return [t.strip() for t in self.api_tokens.get_secret_value().split(",") if t.strip()]
 
 
 @lru_cache

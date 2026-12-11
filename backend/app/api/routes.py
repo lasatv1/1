@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hmac
 import json
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
@@ -20,7 +22,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from ..cache import _key
-from ..models import CatalogEntry, CountryNetworkFacts, EventPage, IntelSource, RelationshipAggregate
+from ..models import CatalogEntry, CountryNetworkFacts, EventPage, IntelSource, InvestigationIn, InvestigationOut, RelationshipAggregate
 
 router = APIRouter(prefix="/api")
 NETWORK_TTL = 24 * 3600
@@ -29,6 +31,7 @@ _network_fetched: dict[str, float] = {}  # fallback freshness tracking when Redi
 TTL_SOURCES = 30
 TTL_DATA = 600
 TTL_STATIC = 24 * 3600
+STALE_AFTER = timedelta(hours=3)
 
 
 def _store(request: Request):
@@ -110,15 +113,18 @@ async def ready(request: Request) -> JSONResponse:
 async def feed_health(request: Request) -> dict:
     """Per-feed sync status, last sync timestamp, and error summary."""
     srcs = await _db(_store(request).sources)
+    now = datetime.now(UTC)
     return {
+        "generatedAt": now,
         "feeds": [
             {
                 "id": src.id,
                 "name": src.name,
                 "status": src.status,
-                "lastSyncAt": src.last_sync_at,
+                "lastSync": src.last_sync,
                 "recordCount": src.record_count,
-                "lastError": src.last_error,
+                "detail": src.status_detail,
+                "stale": src.status == "ok" and (src.last_sync is None or now - src.last_sync > STALE_AFTER),
             }
             for src in srcs
         ]
@@ -249,3 +255,62 @@ async def stream(request: Request) -> StreamingResponse:
             store.listeners.discard(queue)
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+def _require_token(request: Request) -> None:
+    tokens = request.app.state.settings.api_token_list
+    if not tokens:
+        raise HTTPException(503, "Write endpoints disabled (CTA_API_TOKENS not configured)")
+    auth = request.headers.get("Authorization", "")
+    if not auth.startswith("Bearer "):
+        raise HTTPException(401, "Bearer token required")
+    supplied = auth[7:].strip()
+    if not any(hmac.compare_digest(supplied, tok) for tok in tokens):
+        raise HTTPException(403, "Invalid bearer token")
+
+
+@router.get("/investigations", response_model=list[InvestigationOut])
+async def list_investigations(request: Request) -> list[InvestigationOut]:
+    return await _db(_store(request).list_investigations)
+
+
+@router.post("/investigations", response_model=InvestigationOut, status_code=201)
+async def create_investigation(request: Request, body: InvestigationIn) -> InvestigationOut:
+    _require_token(request)
+    return await _db(_store(request).create_investigation, body)
+
+
+@router.delete("/investigations/{inv_id}", status_code=204)
+async def delete_investigation(request: Request, inv_id: Annotated[int, Path(ge=1)]) -> Response:
+    _require_token(request)
+    deleted = await _db(_store(request).delete_investigation, inv_id)
+    if not deleted:
+        raise HTTPException(404, "Investigation not found")
+    return Response(status_code=204)
+
+
+@router.get("/investigations/{inv_id}/stix")
+async def export_investigation_stix(request: Request, inv_id: Annotated[int, Path(ge=1)]) -> dict:
+    """Exports a saved investigation as a STIX 2.1 JSON bundle."""
+    inv = await _db(_store(request).get_investigation, inv_id)
+    if not inv:
+        raise HTTPException(404, "Investigation not found")
+    created = inv.created_at.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    note_id = f"note--{uuid.uuid5(uuid.NAMESPACE_URL, f'ruster-ball:inv:{inv.id}')}"
+    bundle_id = f"bundle--{uuid.uuid5(uuid.NAMESPACE_URL, f'ruster-ball:bundle:{inv.id}')}"
+    return {
+        "type": "bundle",
+        "id": bundle_id,
+        "objects": [
+            {
+                "type": "note",
+                "spec_version": "2.1",
+                "id": note_id,
+                "created": created,
+                "modified": created,
+                "abstract": inv.title,
+                "content": inv.description or json.dumps(inv.target),
+                "x_ruster_ball_target": inv.target,
+            }
+        ],
+    }

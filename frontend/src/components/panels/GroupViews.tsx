@@ -1,3 +1,4 @@
+import { isStale } from '@/lib/freshness';
 /** Multi-country comparison, region profile and the default global overview. */
 import { useMemo } from 'react';
 import { X } from 'lucide-react';
@@ -262,6 +263,11 @@ export function GlobalOverview() {
               <div className="flex items-center gap-2">
                 <StatusDot status={s.status} />
                 <span className="flex-1 truncate text-ink-2">{s.name}</span>
+                {isStale(s) && (
+                  <span className="rounded-sm border border-[#B5524E]/60 px-1 text-2xs text-[#D9837F]" title="No successful sync in the last 3 hours">
+                    Stale
+                  </span>
+                )}
                 <span className="text-2xs text-ink-3">{SOURCE_STATUS_LABEL[s.status]}</span>
               </div>
               <div className="ml-3.5 text-2xs text-ink-3">

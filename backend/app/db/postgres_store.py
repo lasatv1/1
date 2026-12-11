@@ -14,7 +14,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
-from ..models import CatalogEntry, CountryNetworkFacts, IntelSource, RelationshipAggregate, ThreatEvent
+from ..models import CatalogEntry, CountryNetworkFacts, IntelSource, InvestigationIn, InvestigationOut, RelationshipAggregate, ThreatEvent
 
 log = logging.getLogger("cta.db")
 
@@ -347,6 +347,32 @@ class PostgresStore:
                              due_date=r["due_date"], known_ransomware_use=r["known_ransomware_use"], reference=r["reference"])
                 for r in cur.fetchall()
             ]
+
+    # -- investigations ------------------------------------------------------
+    def list_investigations(self) -> list[InvestigationOut]:
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            cur.execute("SELECT id, title, description, target, created_at FROM investigations ORDER BY created_at DESC, id DESC")
+            return [InvestigationOut(**r) for r in cur.fetchall()]
+
+    def get_investigation(self, inv_id: int) -> InvestigationOut | None:
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            cur.execute("SELECT id, title, description, target, created_at FROM investigations WHERE id = %s", (inv_id,))
+            row = cur.fetchone()
+            return InvestigationOut(**row) if row else None
+
+    def create_investigation(self, data: InvestigationIn) -> InvestigationOut:
+        with self.pool.connection() as conn, conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """INSERT INTO investigations (title, description, target) VALUES (%s, %s, %s::jsonb)
+                   RETURNING id, title, description, target, created_at""",
+                (data.title, data.description, json.dumps(data.target)),
+            )
+            return InvestigationOut(**cur.fetchone())  # type: ignore[arg-type]
+
+    def delete_investigation(self, inv_id: int) -> bool:
+        with self.pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
+            cur.execute("DELETE FROM investigations WHERE id = %s", (inv_id,))
+            return cur.rowcount > 0
 
     # -- notifications -------------------------------------------------------
     def publish(self, message: dict) -> None:

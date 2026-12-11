@@ -20,7 +20,7 @@ export function GlobeLegend() {
   const [open, setOpen] = useState(true);
 
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-3 z-10 w-[252px] rounded-sm border border-line bg-panel/90 px-2.5 py-2 text-2xs text-ink-2">
+    <div className="pointer-events-auto absolute bottom-3 left-3 z-10 w-[252px] max-w-[calc(100%-4.5rem)] rounded-sm border border-line bg-panel/90 px-2.5 py-2 text-2xs text-ink-2">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center justify-between">
         <span className="label-caps">Legend · Layer {layer.index} {layer.short}</span>
         <ChevronDown size={12} className={cx('text-ink-3 transition-transform', !open && 'rotate-180')} />

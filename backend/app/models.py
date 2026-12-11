@@ -1,9 +1,10 @@
 """API / domain models. Field names are camelCase on the wire to match the frontend
 types in frontend/src/types/intel.ts."""
 from datetime import datetime
-from typing import Literal
+import json
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 Severity = Literal["critical", "high", "medium", "low", "info"]
@@ -98,7 +99,29 @@ class RelationshipAggregate(CamelModel):
     category: Category
     severity: Severity
     count: int
+    confidence: int = Field(default=0, ge=0, le=100)
     first_seen: datetime
     last_seen: datetime
     sources: list[str]
     bases: list[Basis]
+
+
+class InvestigationIn(CamelModel):
+    title: str = Field(min_length=1, max_length=300)
+    description: str | None = Field(default=None, max_length=2000)
+    target: dict[str, Any]
+
+    @field_validator("target")
+    @classmethod
+    def _target_size(cls, v: dict[str, Any]) -> dict[str, Any]:
+        if len(json.dumps(v, separators=(",", ":")).encode()) > 16 * 1024:
+            raise ValueError("target exceeds 16 KB limit")
+        return v
+
+
+class InvestigationOut(CamelModel):
+    id: int
+    title: str
+    description: str | None = None
+    target: dict[str, Any]
+    created_at: datetime

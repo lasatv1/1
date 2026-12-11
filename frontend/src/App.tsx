@@ -19,6 +19,8 @@ import { Overlays } from '@/components/overlays/Overlays';
 import { Button, ErrorState, IconButton } from '@/components/common/ui';
 import { LoginPage } from '@/components/auth/LoginPage';
 import { LiveFeedRunners } from '@/live/LiveFeedRunners';
+import { MobileShell } from '@/components/shell/MobileShell';
+import { useIsMobile } from '@/hooks/useIsMobile';
 
 // The WebGL bundle (three.js) is split out and loaded on demand.
 const GlobeView = lazy(() => import('@/components/globe/GlobeView'));
@@ -43,6 +45,7 @@ export function App() {
   const rightOpen = useAppStore((s) => s.rightOpen);
   const compact = useAppStore((s) => s.compact);
   const auth = useDataStore((s) => s.auth);
+  const mobile = useIsMobile();
   useKeyboardShortcuts();
   useLiveClock();
   useProximityAlerts();
@@ -60,6 +63,7 @@ export function App() {
   // keeps priority, and they open as overlays rather than squeezing the viewport.
   useEffect(() => {
     const apply = () => {
+      if (mobile) return; // MobileShell manages panels itself
       const w = window.innerWidth;
       useAppStore.setState({ compact: w < 1180, leftOpen: w >= 1180, rightOpen: w >= 980 });
     };
@@ -72,7 +76,7 @@ export function App() {
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, []);
+  }, [mobile]);
 
   useEffect(() => {
     startDerivedPipeline();
@@ -91,6 +95,36 @@ export function App() {
   // Protected deployment: nothing but the sign-in screen until the data is decrypted.
   if (auth === 'locked') return <LoginPage />;
 
+  const map =
+    geoStatus === 'error' ? (
+      <div className="flex h-full items-center justify-center p-8">
+        <div className="w-full max-w-[420px]">
+          <ErrorState
+            title="Geographic boundary data failed to load"
+            detail={geoError ?? undefined}
+            action={<Button onClick={() => (useDataStore.setState({ geoStatus: 'idle' }), void useDataStore.getState().init())}>Retry</Button>}
+          />
+        </div>
+      </div>
+    ) : geoStatus !== 'ready' ? (
+      <GlobeFallback />
+    ) : (
+      <Suspense fallback={<GlobeFallback label="Loading renderer…" />}>
+        <GlobeView />
+      </Suspense>
+    );
+
+  if (mobile) {
+    return (
+      <>
+        <MobileShell map={map} overlays={<Overlays />} />
+        <SearchPalette />
+        <LiveFeedRunners />
+        <Toasts />
+      </>
+    );
+  }
+
   return (
     <div className="flex h-full w-full min-w-[720px] flex-col">
       <a href="#globe-viewport" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-panel focus:p-2">
@@ -105,23 +139,7 @@ export function App() {
           </div>
         )}
         <main className="relative min-w-0 flex-1">
-          {geoStatus === 'error' ? (
-            <div className="flex h-full items-center justify-center p-8">
-              <div className="w-[420px]">
-                <ErrorState
-                  title="Geographic boundary data failed to load"
-                  detail={geoError ?? undefined}
-                  action={<Button onClick={() => (useDataStore.setState({ geoStatus: 'idle' }), void useDataStore.getState().init())}>Retry</Button>}
-                />
-              </div>
-            </div>
-          ) : geoStatus !== 'ready' ? (
-            <GlobeFallback />
-          ) : (
-            <Suspense fallback={<GlobeFallback label="Loading renderer…" />}>
-              <GlobeView />
-            </Suspense>
-          )}
+          {map}
           {!leftOpen && (
             <IconButton label="Show analysis controls" className="absolute left-3 top-3 z-20 border border-line bg-panel" onClick={() => useAppStore.getState().setLeftOpen(true)}>
               <PanelLeftOpen size={14} />

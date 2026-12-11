@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Search, FlaskConical, RefreshCw, Radio, LogOut, Users, UserCog } from 'lucide-react';
+import { Search, FlaskConical, RefreshCw, Radio, LogOut, Users, UserCog, AlertTriangle } from 'lucide-react';
 import { counterEnabled, subscribeCounter } from '@/lib/counter';
+import { isStale } from '@/lib/freshness';
 import { InfoconBadge } from '@/components/panels/LiveViews';
 import { useAppStore, type Overlay } from '@/state/appStore';
 import { useDataStore } from '@/state/dataStore';
@@ -45,6 +46,8 @@ export function TopBar() {
   const pending = useDataStore((s) => s.pendingUpdates);
   const status = useDataStore((s) => s.datasetStatus);
   const auth = useDataStore((s) => s.auth);
+  const sources = useDataStore((s) => s.dataset?.sources);
+  const staleCount = sources?.filter((s) => isStale(s) || s.status === 'degraded' || s.status === 'unavailable').length ?? 0;
 
   return (
     <header className="flex h-11 shrink-0 items-center border-b border-line bg-bg-2 px-3">
@@ -104,6 +107,15 @@ export function TopBar() {
           >
             <RefreshCw size={12} /> {pending} new observations
           </button>
+        )}
+        {mode === 'live' && staleCount > 0 && (
+          <div
+            className="flex h-7 items-center gap-1 whitespace-nowrap rounded-sm border border-[#B5524E]/60 px-2 text-xs text-[#D9837F]"
+            title={`${staleCount} feed(s) stale or degraded`}
+          >
+            <AlertTriangle size={12} />
+            <span className="hidden lg:inline">{staleCount} stale</span>
+          </div>
         )}
         <InfoconBadge />
         {counterEnabled && <VisitorBadge />}
