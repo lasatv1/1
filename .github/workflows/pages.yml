@@ -90,7 +90,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
       # Optional dead-man's switch: if CTA_HEALTHCHECK_URL (e.g. a free healthchecks.io check)
       # stops receiving pings, you get an email that the live data has stopped updating.
       - name: Heartbeat
