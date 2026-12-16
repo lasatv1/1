@@ -4,6 +4,8 @@ import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { Vector3 } from 'three';
 import { useGlobeStore } from '@/state/globeStore';
+import { useLiveStore } from '@/live/liveStore';
+import { livePosition } from './LiveLayers';
 import { cameraPositionFor } from '@/lib/geo/globeGeometry';
 
 export const HOME = { lng: 12, lat: 24, distance: 3.75 };
@@ -50,6 +52,22 @@ export function CameraRig() {
       }),
     [camera],
   );
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const target = useGlobeStore.getState().lockedTarget;
+      if (!target || anim.current) return;
+      const ent = useLiveStore.getState().feeds[target.feed]?.data?.entities.find((e) => e.id === target.id);
+      if (!ent) return;
+      const pos = livePosition(ent, Date.now());
+      if (!pos) return;
+      const cur = camera.position.clone();
+      const d0 = cur.length();
+      const dir = new Vector3(...cameraPositionFor(pos.lng, pos.lat, 1));
+      anim.current = { from: cur.normalize(), to: dir.normalize(), d0, d1: Math.min(d0, 2.2), t: 0, dur: 0.75 };
+    }, 1000);
+    return () => clearInterval(id);
+  }, [camera]);
 
   useFrame((_, dt) => {
     const c = controls.current;

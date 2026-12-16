@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { Globe2, Maximize2, Minus, Plus, RotateCcw, Tags, Spline } from 'lucide-react';
+import { Globe2, Map, Maximize2, Minus, Plus, RotateCcw, Tags, Spline } from 'lucide-react';
 import { IconButton, Segmented } from '@/components/common/ui';
 import { useGlobeStore } from '@/state/globeStore';
 import { useAppStore } from '@/state/appStore';
@@ -22,6 +22,7 @@ export function GlobeControls({ target }: { target: RefObject<HTMLDivElement | n
   const setDisplay = useAppStore((s) => s.setDisplay);
   const viewMode = useAppStore((s) => s.viewMode);
   const setViewMode = useAppStore((s) => s.setViewMode);
+  const tacticalOpen = useGlobeStore((s) => s.tacticalOpen);
   const g = useGlobeStore.getState;
   return (
     <>
@@ -59,6 +60,13 @@ export function GlobeControls({ target }: { target: RefObject<HTMLDivElement | n
       </IconButton>
       <IconButton label="Toggle connection labels" active={connLabels} onClick={() => setDisplay({ connectionLabels: !connLabels })}>
         <Spline size={13} />
+      </IconButton>
+      <IconButton
+        label="Toggle tactical recon inset"
+        active={tacticalOpen}
+        onClick={() => (tacticalOpen ? g().closeTactical() : g().openTactical(g().home?.lng ?? 12, g().home?.lat ?? 24, 8))}
+      >
+        <Map size={13} />
       </IconButton>
     </div>
     </>

@@ -1,0 +1,8 @@
+[package]
+name = "ruster-core"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency spatial, EW integrity, dead-reckoning, and maritime kinematic anomaly core for Ruster Ball"
+
+[lib]
+crate-type = ["cdylib", "rlib"]

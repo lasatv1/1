@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { Bell, MapPin, Plus, ShieldAlert, X } from 'lucide-react';
-import { useProfileStore, distanceKm } from '@/state/profileStore';
+import { useProfileStore, distanceKm, STRATEGIC_CHOKEPOINTS, type Watchbox } from '@/state/profileStore';
 import { useDataStore } from '@/state/dataStore';
 import { useDerivedStore } from '@/state/derivedStore';
 import { useAppStore } from '@/state/appStore';
@@ -35,6 +35,10 @@ const FEEDS_NEAR: Array<{ id: string; label: (n: number) => string }> = [
   { id: 'ships', label: (n) => `${n} ${n === 1 ? 'ship' : 'ships'}` },
   { id: 'ships-baltic', label: (n) => `${n} Baltic ${n === 1 ? 'ship' : 'ships'}` },
   { id: 'dshield', label: (n) => `${n} top ${n === 1 ? 'attacker' : 'attackers'}` },
+  { id: 'ew-jamming', label: (n) => `${n} EW jamming ${n === 1 ? 'zone' : 'zones'}` },
+  { id: 'ais-anomalies', label: (n) => `${n} maritime ${n === 1 ? 'anomaly' : 'anomalies'}` },
+  { id: 'air-special', label: (n) => `${n} special ${n === 1 ? 'aircraft' : 'aircraft'}` },
+  { id: 'ioda-outages', label: (n) => `${n} internet ${n === 1 ? 'outage' : 'outages'}` },
 ];
 
 /* ------------------------------------------------------------- Your Watch */
@@ -190,7 +194,7 @@ export function useProximityAlerts() {
         const c = geo.byId.get(id);
         return c ? [{ name: c.name, at: c.anchor }] : [];
       });
-      for (const feed of ['quakes', 'conflict'] as const) {
+      for (const feed of ['quakes', 'conflict', 'ew-jamming', 'ais-anomalies', 'air-special'] as const) {
         const data = s.feeds[feed]?.data;
         if (!data || data === prev.feeds[feed]?.data) continue;
         const known = seen[feed];
@@ -199,18 +203,27 @@ export function useProximityAlerts() {
           seen[feed] = ids;
           continue;
         }
-        const enabledAlert = feed === 'quakes' ? profile.alerts.quakes : profile.alerts.conflict;
+        const enabledAlert =
+          feed === 'quakes' ? profile.alerts.quakes : feed === 'conflict' ? profile.alerts.conflict : true;
+        const activeBoxes = profile.watchboxes.filter((w) => w.enabled);
         for (const e of data.entities) {
           if (known.has(e.id) || !enabledAlert) continue;
           if (feed === 'quakes') {
             const mag = Number(e.props.find(([k]) => k === 'Magnitude')?.[1] ?? 0);
             if (mag < profile.alerts.minQuakeMag) continue;
           }
-          const near = anchors.find((a) => distanceKm(a.at, [e.lng, e.lat]) <= profile.radiusKm);
+          const boxMatch = activeBoxes.find(
+            (wb) => e.lng >= wb.bbox[0] && e.lng <= wb.bbox[2] && e.lat >= wb.bbox[1] && e.lat <= wb.bbox[3],
+          );
+          const near = boxMatch
+            ? { name: boxMatch.name }
+            : feed === 'quakes' || feed === 'conflict'
+              ? anchors.find((a) => distanceKm(a.at, [e.lng, e.lat]) <= profile.radiusKm)
+              : undefined;
           if (!near) continue;
           const toast: Toast = {
             id: `${feed}:${e.id}`,
-            title: `${e.label} · near ${near.name}`,
+            title: `${e.label} · ${boxMatch ? 'in' : 'near'} ${near.name}`,
             body: e.sub ?? '',
             feed,
             entity: e.id,
@@ -219,6 +232,16 @@ export function useProximityAlerts() {
             color: e.color,
           };
           useToasts.getState().push(toast);
+          if (profile.webhookUrl && /^https:\/\//.test(profile.webhookUrl)) {
+            void fetch(profile.webhookUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                content: `**Ruster Ball Alert**: ${toast.title}\n${toast.body} (${e.lat.toFixed(2)}, ${e.lng.toFixed(2)})`,
+                text: `Ruster Ball Alert: ${toast.title} — ${toast.body}`,
+              }),
+            }).catch(() => {});
+          }
           if (profile.alerts.browserNotifications && 'Notification' in window && Notification.permission === 'granted') {
             try {
               new Notification(`Ruster Ball: ${toast.title}`, { body: toast.body, tag: toast.id });
@@ -413,6 +436,44 @@ export function ProfileDialog() {
             <p className={cx('mt-1 text-2xs text-ink-3', !p.alerts.quakes && !p.alerts.conflict && 'opacity-60')}>
               Alerts appear while Ruster Ball is open, for events new since it loaded.
             </p>
+          </section>
+
+          <section>
+            <SectionTitle>Chokepoint Watchboxes (AOI Geofences)</SectionTitle>
+            <div className="flex flex-wrap gap-1.5">
+              {STRATEGIC_CHOKEPOINTS.map((preset) => {
+                const existing = p.watchboxes.find((w) => w.id === preset.id);
+                const on = !!existing?.enabled;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      const next: Watchbox[] = existing
+                        ? p.watchboxes.map((w) => (w.id === preset.id ? { ...w, enabled: !w.enabled } : w))
+                        : [...p.watchboxes, { ...preset, enabled: true }];
+                      p.update({ watchboxes: next });
+                    }}
+                    className={cx(
+                      'rounded-xs border px-2 py-1 text-xs',
+                      on ? 'border-[#4FA3A5] bg-[#4FA3A5]/15 text-ink' : 'border-line text-ink-3 hover:text-ink',
+                    )}
+                  >
+                    {preset.name}
+                  </button>
+                );
+              })}
+            </div>
+            <label className="mt-3 flex flex-col gap-1 text-xs text-ink-2">
+              Optional Discord / Slack webhook URL (https://)
+              <input
+                type="url"
+                placeholder="https://discord.com/api/webhooks/..."
+                value={p.webhookUrl}
+                onChange={(e) => p.update({ webhookUrl: e.target.value.trim() })}
+                className="h-8 rounded-xs border border-line bg-bg-2 px-2 text-xs text-ink"
+              />
+            </label>
           </section>
 
           <div>

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { Crosshair, ExternalLink, Map } from 'lucide-react';
 import { HIST_YEARS, LIVE_FEED_BY_ID, LIVE_FEEDS, LIVE_GROUPS } from '@/live/feeds';
 import { useLiveStore } from '@/live/liveStore';
 import { livePosition } from '@/components/globe/LiveLayers';
 import { useGlobeStore } from '@/state/globeStore';
 import { fmtRelative } from '@/lib/format';
+import { flagFromMmsi } from '@/lib/osint/mmsiMid';
 import { cx, EmptyState, Field, SectionTitle } from '@/components/common/ui';
 import type { LiveShape } from '@/live/types';
 
@@ -25,6 +26,7 @@ export function ShapeSwatch({ shape, color }: { shape: LiveShape; color: string 
       {shape === 'dot' && <circle cx="6" cy="6" r="3.5" {...common} />}
       {shape === 'sat' && <circle cx="6" cy="6" r="2.6" {...common} />}
       {shape === 'diamond' && <path d="M6 1.5 L10.5 6 L6 10.5 L1.5 6 Z" {...common} />}
+      {shape === 'hex' && <polygon points="6,1 10.5,3.5 10.5,8.5 6,11 1.5,8.5 1.5,3.5" {...common} />}
       {shape === 'plane' && <path d="M6 1 L9.5 10 L6 8 L2.5 10 Z" {...common} />}
       {shape === 'ship' && <path d="M6 1 L8.5 4.5 L8.5 11 L3.5 11 L3.5 4.5 Z" {...common} />}
       {shape === 'line' && <path d="M1 8 Q6 2 11 6" {...common} />}
@@ -126,6 +128,7 @@ export function InfoconBadge() {
 export function LiveEntityView({ feed, id }: { feed: string; id: string }) {
   const def = LIVE_FEED_BY_ID[feed];
   const st = useLiveStore((s) => s.feeds[feed]);
+  const lockedTarget = useGlobeStore((s) => s.lockedTarget);
   useTicker(1000);
   const entity = st?.data?.entities.find((e) => e.id === id);
   const line = st?.data?.lines?.find((l) => l.id === id);
@@ -135,9 +138,13 @@ export function LiveEntityView({ feed, id }: { feed: string; id: string }) {
   const pos = entity ? livePosition(entity, Date.now()) : null;
   const props = entity?.props ?? line?.props ?? [];
   const isAircraft = def.shape === 'plane' && !!entity;
+  const isShip = def.shape === 'ship' && !!entity;
+  const shipFlag = isShip && entity ? flagFromMmsi(entity.id) : null;
+  const isLocked = lockedTarget?.feed === feed && lockedTarget?.id === id;
   return (
     <div className="flex flex-col gap-5">
       {isAircraft && entity && <FlightRoute callsign={entity.label} at={pos ? [pos.lng, pos.lat] : undefined} />}
+      {isAircraft && entity && <AircraftRegistry hex={entity.id} />}
       <header>
         <p className="label-caps flex items-center gap-1.5">
           <ShapeSwatch shape={def.shape} color={entity?.color ?? def.color} /> {def.name}
@@ -161,18 +168,39 @@ export function LiveEntityView({ feed, id }: { feed: string; id: string }) {
               </Field>
             )}
           </dl>
-          <button
-            type="button"
-            className="mt-2 text-xs text-accent hover:underline"
-            onClick={() => useGlobeStore.getState().flyTo(pos.lng, pos.lat, entity?.satrec && pos.altKm > 2000 ? 4.5 : 2.4)}
-          >
-            Fly to current position
-          </button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="text-xs text-accent hover:underline"
+              onClick={() => useGlobeStore.getState().flyTo(pos.lng, pos.lat, entity?.satrec && pos.altKm > 2000 ? 4.5 : 2.4)}
+            >
+              Fly to position
+            </button>
+            {entity && (
+              <button
+                type="button"
+                className={cx('inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 text-2xs', isLocked ? 'border-[#E05252] text-[#E05252]' : 'border-line text-ink-2 hover:text-ink')}
+                onClick={() =>
+                  useGlobeStore.getState().setLockedTarget(isLocked ? null : { feed, id, label: entity.label })
+                }
+              >
+                <Crosshair size={11} /> {isLocked ? 'Unlock Target' : 'Target Lock'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-xs border border-line px-1.5 py-0.5 text-2xs text-ink-2 hover:text-ink"
+              onClick={() => useGlobeStore.getState().openTactical(pos.lng, pos.lat, 10)}
+            >
+              <Map size={11} /> Tactical Recon
+            </button>
+          </div>
         </section>
       )}
       <section>
         <SectionTitle>Details</SectionTitle>
         <dl>
+          {shipFlag && <Field label="Flag (MMSI MID)">{shipFlag}</Field>}
           {props.map(([k, v]) => (
             <Field key={k} label={k}>
               {v}
@@ -260,6 +288,41 @@ function FlightRoute({ callsign, at }: { callsign: string; at?: [number, number]
         </div>
       </div>
       <p className="mt-2 text-2xs text-ink-3">Scheduled route for this callsign from adsbdb (route data © David Taylor & Jim Mason); the dashed arc on the map shows it.</p>
+    </section>
+  );
+}
+
+interface HexdbAircraft {
+  Registration?: string;
+  Manufacturer?: string;
+  Type?: string;
+  RegisteredOwners?: string;
+  ICAOTypeCode?: string;
+}
+
+/** Passive ICAO24 airframe registry lookup (hexdb.io, keyless, CORS). */
+function AircraftRegistry({ hex }: { hex: string }) {
+  const [info, setInfo] = useState<HexdbAircraft | null>(null);
+  useEffect(() => {
+    const clean = hex.trim().toLowerCase();
+    if (!/^[0-9a-f]{6}$/.test(clean)) return;
+    const ctrl = new AbortController();
+    fetch(`https://hexdb.io/api/v1/aircraft/${clean}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? (r.json() as Promise<HexdbAircraft>) : null))
+      .then((d) => d && setInfo(d))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [hex]);
+
+  if (!info || (!info.Registration && !info.RegisteredOwners && !info.Type)) return null;
+  return (
+    <section className="rounded-xs border border-line bg-bg-2 px-3 py-2.5">
+      <SectionTitle>Airframe Registry (hexdb)</SectionTitle>
+      <dl>
+        {info.Registration && <Field label="Registration" mono>{info.Registration}</Field>}
+        {info.Type && <Field label="Airframe">{info.Manufacturer ? `${info.Manufacturer} ${info.Type}` : info.Type}</Field>}
+        {info.RegisteredOwners && <Field label="Operator">{info.RegisteredOwners}</Field>}
+      </dl>
     </section>
   );
 }

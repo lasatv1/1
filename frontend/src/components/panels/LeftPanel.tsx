@@ -9,6 +9,8 @@ import { fmtCompact, fmtInt, fmtUtc, fromUtcInput, toUtcInput } from '@/lib/form
 import { cx, IconButton, Segmented, SeveritySwatch, StatusDot, Toggle, SOURCE_STATUS_LABEL } from '@/components/common/ui';
 import type { ThreatCategory } from '@/types/intel';
 import { LiveLayersSection } from './LiveViews';
+import { FusionAlertsSection } from './FusionViews';
+import { useFusionStore } from '@/state/fusionStore';
 
 function Section({ title, children, defaultOpen = true, right, id }: { title: string; children: ReactNode; defaultOpen?: boolean; right?: ReactNode; id?: string }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -50,6 +52,7 @@ export function LeftPanel() {
   const sevCounts = useDerivedStore((d) => d.severityCounts);
   const dataset = useDataStore((d) => d.dataset);
   const geo = useDataStore((d) => d.geo);
+  const fusionCount = useFusionStore((s) => s.incidents.length);
   const layer = LAYER_BY_ID[s.layer];
 
   const layerCount = (cats: ThreatCategory[]) =>
@@ -66,6 +69,14 @@ export function LeftPanel() {
         </IconButton>
       </div>
       <div className="flex-1 overflow-y-auto">
+        <Section
+          title="Fusion Alerts"
+          defaultOpen={fusionCount > 0}
+          right={fusionCount > 0 ? <span className="tabular rounded-xs bg-[#E07A38]/20 px-1.5 text-2xs font-medium text-[#E07A38]">{fusionCount}</span> : undefined}
+        >
+          <FusionAlertsSection />
+        </Section>
+
         <Section title="Live layers">
           <LiveLayersSection />
         </Section>

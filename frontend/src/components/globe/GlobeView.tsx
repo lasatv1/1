@@ -17,6 +17,10 @@ import { Labels } from './Labels';
 import { HoverTooltip } from './HoverTooltip';
 import { GlobeControls } from './GlobeControls';
 import { GlobeLegend } from './GlobeLegend';
+import { FusionLayer } from './FusionLayer';
+import { WatchboxLayer } from './WatchboxLayer';
+import { TargetLockHud } from './TargetLockHud';
+import { TacticalInset } from './TacticalInset';
 
 /** The primary interface: interactive 3D globe plus its in-viewport controls. */
 export default function GlobeView() {
@@ -54,6 +58,8 @@ export default function GlobeView() {
             {def.visuals.includes('arcs') && <ConnectionArcs geo={geo} proj={proj} />}
             {display.markers && !def.visuals.every((v) => v === 'choropleth') && <ActivityMarkers geo={geo} proj={proj} />}
             <LiveLayers proj={proj} />
+            <FusionLayer proj={proj} />
+            <WatchboxLayer proj={proj} />
             <Labels geo={geo} container={labelLayer} proj={proj} />
             {viewMode === 'flat' ? <FlatCameraRig /> : <CameraRig />}
           </Suspense>
@@ -61,8 +67,10 @@ export default function GlobeView() {
       )}
       <div ref={setLabelLayer} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden />
       <HoverTooltip />
+      <TargetLockHud />
       <GlobeControls target={wrap} />
       <GlobeLegend />
+      <TacticalInset />
     </div>
   );
 }

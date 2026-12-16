@@ -24,9 +24,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import calendar
+import contextlib
 import csv
 import io
 import json
+import math
 import os
 import sys
 import time
@@ -213,12 +215,208 @@ def aisstream_ships(client: httpx.Client) -> dict:
     return {"time": now, "source": "AISStream.io", "rows": rows}
 
 
+_EW_HOTSPOTS = (
+    "https://api.adsb.lol/v2/mil",
+    "https://api.adsb.lol/v2/lat/57/lon/20/dist/250",  # Baltic
+    "https://api.adsb.lol/v2/lat/44/lon/34/dist/250",  # Black Sea
+    "https://api.adsb.lol/v2/lat/34/lon/35/dist/250",  # Eastern Med
+    "https://api.adsb.lol/v2/lat/26/lon/56/dist/250",  # Strait of Hormuz
+    "https://api.adsb.lol/v2/lat/16/lon/42/dist/250",  # Red Sea
+)
+
+_TANKER_PREFIXES = ("KC", "K35", "K46", "A33", "MRTT", "IL78")
+_ISR_PREFIXES = ("RQ4", "Q4", "RC135", "R135", "P8", "E3", "E8", "U2", "GLEX", "E7")
+
+
+def _hex_bin(lng: float, lat: float, cell_deg: float = 2.0) -> tuple[int, int]:
+    r = round(lat / cell_deg)
+    x_offset = 0.5 * cell_deg if r % 2 == 1 else 0.0
+    q = round((lng - x_offset) / cell_deg)
+    return q, r
+
+
+def _hex_center(q: int, r: int, cell_deg: float = 2.0) -> tuple[float, float]:
+    x_offset = 0.5 * cell_deg if r % 2 == 1 else 0.0
+    return max(-180.0, min(180.0, q * cell_deg + x_offset)), max(-89.9, min(89.9, r * cell_deg))
+
+
+def ew_jamming(client: httpx.Client) -> dict:
+    """Computes live GNSS/GPS jamming & spoofing cells from ADS-B NIC/NACp integrity."""
+    seen: dict[str, dict] = {}
+    for url in _EW_HOTSPOTS:
+        with contextlib.suppress(Exception):
+            r = client.get(url)
+            if r.status_code == 200:
+                for a in r.json().get("ac") or []:
+                    hx = a.get("hex")
+                    if hx and a.get("lat") is not None and a.get("lon") is not None and a.get("alt_baro") != "ground":
+                        seen[str(hx)] = a
+
+    bins: dict[tuple[int, int], list[int]] = {}  # [degraded, total, min_nic]
+    for a in seen.values():
+        nic = a.get("nic")
+        nac_p = a.get("nac_p")
+        if nic is None and nac_p is None:
+            continue
+        key = _hex_bin(float(a["lon"]), float(a["lat"]), 2.0)
+        acc = bins.setdefault(key, [0, 0, 11])
+        acc[1] += 1
+        if (nic is not None and int(nic) < 5) or (nac_p is not None and int(nac_p) < 6):
+            acc[0] += 1
+        if nic is not None:
+            acc[2] = min(acc[2], int(nic))
+
+    rows = []
+    for (q, r), (deg, tot, min_nic) in bins.items():
+        if tot >= 2 and (deg / tot) >= 0.35:
+            lng, lat = _hex_center(q, r, 2.0)
+            pct = round((deg * 100) / tot)
+            rows.append([f"{q}:{r}", round(lng, 3), round(lat, 3), deg, tot, min_nic, pct])
+    rows.sort(key=lambda row: (row[6], row[3]), reverse=True)
+    return {"time": int(time.time()), "source": "adsb.lol ADS-B NIC/NACp integrity", "rows": rows}
+
+
+def _classify_special_role(ac: dict, squawk: str) -> str:
+    if squawk == "7700":
+        return "EMERGENCY_7700"
+    if squawk == "7600":
+        return "NORDO_7600"
+    ac_type = str(ac.get("t") or "").upper()
+    if any(ac_type.startswith(p) for p in _ISR_PREFIXES):
+        return "ISR"
+    if any(ac_type.startswith(p) for p in _TANKER_PREFIXES):
+        return "TANKER"
+    return "PIA"
+
+
+def special_air(client: httpx.Client) -> dict:
+    """Emergency squawks (7700/7600) and privacy-ICAO (PIA) / ISR / Tanker aircraft."""
+    endpoints = (
+        ("https://api.adsb.lol/v2/sqk/7700", "7700"),
+        ("https://api.adsb.lol/v2/sqk/7600", "7600"),
+        ("https://api.adsb.lol/v2/pia", ""),
+    )
+    by_hex: dict[str, tuple[dict, str]] = {}
+    for url, sqk_hint in endpoints:
+        with contextlib.suppress(Exception):
+            r = client.get(url)
+            if r.status_code == 200:
+                for a in r.json().get("ac") or []:
+                    hx = str(a.get("hex") or "").strip()
+                    if not hx or a.get("lat") is None or a.get("lon") is None or a.get("alt_baro") == "ground":
+                        continue
+                    sqk = str(a.get("squawk") or sqk_hint or "")
+                    by_hex[hx] = (a, sqk)
+    rows = []
+    for hx, (a, sqk) in by_hex.items():
+        alt_ft = a.get("alt_baro")
+        alt_m = alt_ft * 0.3048 if isinstance(alt_ft, (int, float)) else None
+        gs_ms = a["gs"] / 1.94384 if isinstance(a.get("gs"), (int, float)) else None
+        hdg = a.get("true_heading", a.get("track"))
+        callsign = (a.get("flight") or a.get("r") or hx).strip()
+        ac_type = str(a.get("t") or "")
+        rows.append([hx, callsign, _r(a["lon"]), _r(a["lat"]), _r(alt_m, 0), _r(gs_ms, 1), _r(hdg, 0), sqk, ac_type, _classify_special_role(a, sqk)])
+    return {"time": int(time.time()), "source": "adsb.lol squawk & PIA feeds", "rows": rows[:1000]}
+
+
+def ioda_outages(client: httpx.Client) -> dict:
+    """Country-level internet outage alerts from CAIDA IODA (last 24h)."""
+    until = int(time.time())
+    since = until - 24 * 3600
+    r = client.get(f"https://api.ioda.inetintel.cc.gatech.edu/v2/outages/alerts?from={since}&until={until}&limit=200")
+    r.raise_for_status()
+    payload = r.json()
+    items = payload.get("data") if isinstance(payload, dict) else []
+    best: dict[str, list] = {}
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        ent = item.get("entity") or {}
+        if ent.get("type") != "country":
+            continue
+        code = str(ent.get("code") or "").strip().upper()
+        if len(code) != 2:
+            continue
+        level = str(item.get("level") or "").lower()
+        val = item.get("value")
+        hist = item.get("historyValue")
+        drop_pct = 0
+        if isinstance(val, (int, float)) and isinstance(hist, (int, float)) and hist > 0:
+            drop_pct = max(0, min(100, round((1.0 - (val / hist)) * 100)))
+        if level not in {"critical", "warning"} and drop_pct < 15:
+            continue
+        row = [code, str(ent.get("name") or code), str(item.get("datasource") or "ioda"), level or "warning", drop_pct, int(item.get("time") or until)]
+        prev = best.get(code)
+        if not prev or (level == "critical" and prev[3] != "critical") or drop_pct > prev[4]:
+            best[code] = row
+    rows = sorted(best.values(), key=lambda x: (x[3] == "critical", x[4]), reverse=True)
+    return {"time": until, "source": "CAIDA IODA (Georgia Tech)", "rows": rows}
+
+
+def ixps_and_landings(client: httpx.Client) -> dict:
+    """Physical internet topology: submarine cable landing stations and PeeringDB facilities."""
+    rows: list[list] = []
+    with contextlib.suppress(Exception):
+        r = client.get("https://www.submarinecablemap.com/api/v3/landing-point/landing-point-geo.json")
+        if r.status_code == 200:
+            for f in r.json().get("features") or []:
+                g = f.get("geometry") or {}
+                coords = g.get("coordinates")
+                if g.get("type") == "Point" and isinstance(coords, list) and len(coords) >= 2:
+                    p = f.get("properties") or {}
+                    rows.append([f"lp:{p.get('id') or len(rows)}", str(p.get("name") or "Landing station"), "landing", str(p.get("country") or ""), _r(coords[0], 3), _r(coords[1], 3)])
+    with contextlib.suppress(Exception):
+        r = client.get("https://www.peeringdb.com/api/fac?status=ok&limit=600")
+        if r.status_code == 200:
+            for fac in r.json().get("data") or []:
+                lat, lng = fac.get("latitude"), fac.get("longitude")
+                if isinstance(lat, (int, float)) and isinstance(lng, (int, float)):
+                    rows.append([f"pdb:{fac.get('id') or len(rows)}", str(fac.get("name") or "IXP Facility"), "ixp_facility", str(fac.get("country") or ""), _r(lng, 3), _r(lat, 3)])
+    return {"time": int(time.time()), "source": "TeleGeography & PeeringDB", "rows": rows[:1500]}
+
+
+def firms_thermal(client: httpx.Client) -> dict:
+    """NASA FIRMS 24h Suomi-NPP VIIRS thermal anomalies clustered to 0.15 deg grid."""
+    r = client.get("https://firms.modaps.eosdis.nasa.gov/data/active_fire/suomi-npp-viirs-c2/csv/SUOMI_VIIRS_C2_Global_24h.csv", follow_redirects=True)
+    r.raise_for_status()
+    clusters: dict[tuple[int, int], list] = {}
+    for row in csv.DictReader(io.StringIO(r.text)):
+        conf = (row.get("confidence") or "").strip().lower()
+        if conf in {"low", "l"}:
+            continue
+        with contextlib.suppress(ValueError, TypeError):
+            lat = float(row["latitude"])
+            lng = float(row["longitude"])
+            frp = float(row.get("frp") or 0.0)
+            if not (math.isfinite(lat) and math.isfinite(lng)):
+                continue
+            key = (round(lng / 0.15), round(lat / 0.15))
+            ts = f"{row.get('acq_date', '')}T{(row.get('acq_time') or '0000').zfill(4)[:2]}:{(row.get('acq_time') or '0000').zfill(4)[2:]}Z"
+            dn = str(row.get("daynight") or "D")
+            cur = clusters.get(key)
+            if not cur:
+                clusters[key] = [round(lng, 3), round(lat, 3), round(frp, 1), 1, dn, ts]
+            else:
+                cur[2] = max(cur[2], round(frp, 1))
+                cur[3] += 1
+                if ts > cur[5]:
+                    cur[5] = ts
+    out = [[f"{k[0]}:{k[1]}", *v] for k, v in clusters.items()]
+    out.sort(key=lambda x: (x[3], x[4]), reverse=True)
+    return {"time": int(time.time()), "source": "NASA FIRMS VIIRS 24h", "rows": out[:2000]}
+
+
 FEEDS = {
     "flights.json": opensky,
     "military.json": adsblol_military,
     "cables.json": cables,
     "conflict.json": gdelt_conflict,
     "ships.json": aisstream_ships,
+    "ew_jamming.json": ew_jamming,
+    "special_air.json": special_air,
+    "ioda_outages.json": ioda_outages,
+    "ixps.json": ixps_and_landings,
+    "thermal.json": firms_thermal,
 }
 
 

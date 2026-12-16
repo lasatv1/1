@@ -11,6 +11,7 @@ from .config import Settings
 from .intelligence.adapters.abuseipdb import AbuseIpdbAdapter
 from .intelligence.adapters.base import Adapter
 from .intelligence.adapters.cisa_kev import CisaKevAdapter
+from .intelligence.adapters.epss import EpssAdapter
 from .intelligence.adapters.feodo import FeodoAdapter
 from .intelligence.adapters.mitre_attack import MitreAttackAdapter
 from .intelligence.adapters.ransomware import RansomwareLiveAdapter
@@ -33,6 +34,7 @@ def build_adapters(settings: Settings, geo: GeoEnricher) -> list[Adapter]:
         RansomwareLiveAdapter(settings, geo),
         MitreAttackAdapter(settings, geo),
         CisaKevAdapter(settings, geo),
+        EpssAdapter(settings, geo),
         OtxAdapter(settings, geo),
         AbuseIpdbAdapter(settings, geo),
         UrlhausAdapter(settings, geo),

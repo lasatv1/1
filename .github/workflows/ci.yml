@@ -55,3 +55,13 @@ jobs:
       - name: Dependency audit (production deps)
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
+
+  rust-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Tests
+        working-directory: ruster-core
+        run: cargo test

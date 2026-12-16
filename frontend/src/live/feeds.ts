@@ -8,6 +8,7 @@
 import { json2satrec } from '@/vendor/satellite';
 import { severityColor } from '@/design/tokens';
 import { fmtTime, getJson, hash, HOUR, MIN } from './helpers';
+import { OSINT_FEEDS } from './feeds/osintFeeds';
 import type { FeedContext, FeedResult, LiveEntity, LiveFeedDef, LiveLine } from './types';
 
 /* --------------------------------------------------------------- Cyber: SANS ISC */
@@ -416,12 +417,15 @@ async function fetchShipsGlobal({ signal }: FeedContext): Promise<FeedResult> {
   for (const [mmsi, name, lng, lat, sog, cog, hdg, type, dest, trail, t] of d.rows) {
     const cat = shipCategory(type);
     const label = name || `MMSI ${mmsi}`;
+    const lastPt = trail[trail.length - 1];
     entities.push({
       id: String(mmsi),
       lng,
       lat,
       heading: hdg ?? cog ?? undefined,
       speedKts: sog != null && sog < 60 ? sog : undefined,
+      shipType: type ?? undefined,
+      prevPos: lastPt && t > lastPt[2] ? { lng: lastPt[0], lat: lastPt[1], dtSec: t - lastPt[2] } : undefined,
       t: t * 1000,
       label,
       sub: `${cat.name}${dest ? ` → ${dest}` : ''}`,
@@ -750,7 +754,8 @@ export const LIVE_FEEDS: LiveFeedDef[] = [
     attribution: { name: 'The Space Devs — Launch Library 2', url: 'https://thespacedevs.com', license: 'Free (rate-limited)' },
     fetch: fetchLaunches,
   },
+  ...OSINT_FEEDS,
 ];
 
 export const LIVE_FEED_BY_ID = Object.fromEntries(LIVE_FEEDS.map((f) => [f.id, f])) as Record<string, LiveFeedDef>;
-export const LIVE_GROUPS = ['Conflict', 'Cyber', 'Air', 'Sea', 'Space', 'Hazards', 'Infrastructure', 'History'] as const;
+export const LIVE_GROUPS = ['Conflict', 'EW', 'Cyber', 'Air', 'Sea', 'Space', 'Hazards', 'Infrastructure', 'History'] as const;

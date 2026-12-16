@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { useDataStore } from '@/state/dataStore';
 import { LIVE_FEED_BY_ID } from './feeds';
 import { useLiveStore } from './liveStore';
+import { useLiveRelay } from './relayClient';
+import { useDvrStore } from '@/state/dvrStore';
 
 const MAX_BACKOFF = 15 * 60 * 1000;
 
@@ -9,6 +11,22 @@ const MAX_BACKOFF = 15 * 60 * 1000;
 export function LiveFeedRunners() {
   const enabled = useLiveStore((s) => s.enabled);
   const histYear = useLiveStore((s) => s.histYear);
+  useLiveRelay();
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const feeds = useLiveStore.getState().feeds;
+      const snap: Record<string, import('./types').LiveEntity[]> = {};
+      for (const [k, v] of Object.entries(feeds)) {
+        if (v.data?.entities.length && k !== 'stations' && k !== 'gps' && k !== 'visual' && k !== 'starlink') {
+          snap[k] = v.data.entities.slice(0, 600);
+        }
+      }
+      if (Object.keys(snap).length > 0) useDvrStore.getState().recordFrame(Date.now(), snap);
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
   return (
     <>
       {[...enabled].map((id) => (

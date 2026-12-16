@@ -2,8 +2,8 @@
 import type { SatRec } from '@/vendor/satellite';
 import type { GeoData } from '@/lib/geo/countries';
 
-export type LiveGroup = 'Conflict' | 'Cyber' | 'Air' | 'Sea' | 'Space' | 'Hazards' | 'Infrastructure' | 'History';
-export type LiveShape = 'ring' | 'dot' | 'plane' | 'ship' | 'sat' | 'diamond' | 'line';
+export type LiveGroup = 'Conflict' | 'Cyber' | 'EW' | 'Air' | 'Sea' | 'Space' | 'Hazards' | 'Infrastructure' | 'History';
+export type LiveShape = 'ring' | 'dot' | 'plane' | 'ship' | 'sat' | 'diamond' | 'hex' | 'line';
 
 /** A positioned real-world object or event. */
 export interface LiveEntity {
@@ -27,6 +27,10 @@ export interface LiveEntity {
   url?: string;
   /** Satellites: orbit model; position is computed live from it. */
   satrec?: SatRec;
+  /** AIS vessel type code (70-89 cargo/tanker), used for STS detection. */
+  shipType?: number;
+  /** Previous trail point for kinematic spoofing detection. */
+  prevPos?: { lng: number; lat: number; dtSec: number };
 }
 
 export interface LiveLine {

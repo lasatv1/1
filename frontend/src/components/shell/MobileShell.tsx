@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BarChart3, FolderSearch, Info, Layers, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useAppStore, type Overlay } from '@/state/appStore';
 import { useDataStore } from '@/state/dataStore';
+import { useFusionStore } from '@/state/fusionStore';
 import { isStale } from '@/lib/freshness';
 import { LeftPanel } from '@/components/panels/LeftPanel';
 import { RightPanel } from '@/components/panels/RightPanel';
@@ -78,6 +79,7 @@ export function MobileShell({ map, overlays }: { map: ReactNode; overlays: React
   const overlay = useAppStore((s) => s.overlay);
   const mode = useDataStore((s) => s.dataset?.mode);
   const sources = useDataStore((s) => s.dataset?.sources);
+  const fusionCount = useFusionStore((s) => s.incidents.length);
   const staleCount = mode === 'live' ? (sources?.filter((s) => isStale(s) || s.status === 'degraded' || s.status === 'unavailable').length ?? 0) : 0;
 
   // Panels start closed on phones; a tap on a country/arc opens details as a sheet.
@@ -96,6 +98,15 @@ export function MobileShell({ map, overlays }: { map: ReactNode; overlays: React
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-bg-2 px-3">
         <span className="text-[13px] font-semibold text-ink">Ruster Ball</span>
         {mode === 'demo' && <span className="rounded-sm border border-line px-1.5 py-0.5 text-[10px] uppercase text-ink-3">Demo data</span>}
+        {fusionCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setSheet('layers')}
+            className="rounded-sm border border-[#E07A38]/60 px-1.5 py-0.5 text-[10px] text-[#E07A38]"
+          >
+            {fusionCount} fusion
+          </button>
+        )}
         {staleCount > 0 && (
           <span className="rounded-sm border border-[#B5524E]/60 px-1.5 py-0.5 text-[10px] text-[#D9837F]" title={`${staleCount} feed(s) stale or degraded`}>
             {staleCount} stale

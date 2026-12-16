@@ -16,3 +16,9 @@ frontend/.claude/
 **/.pytest_cache/
 *.tsbuildinfo
 frontend/public/live/
+
+target/
+ruster-core/target/
+.agents/
+.agx/
+AGENTS.md

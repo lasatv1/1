@@ -23,6 +23,7 @@ import { useLiveStore } from '@/live/liveStore';
 import type { LiveEntity, LiveFeedDef, LiveShape } from '@/live/types';
 import { pointer, useGlobeStore } from '@/state/globeStore';
 import { useAppStore } from '@/state/appStore';
+import { useDvrStore } from '@/state/dvrStore';
 
 const EARTH_KM = 6371;
 const DEAD_RECKON_MAX_MS = 20 * 60 * 1000; // never extrapolate beyond 20 minutes
@@ -33,6 +34,8 @@ function shapeGeometry(shape: LiveShape) {
       return new RingGeometry(0.62, 1, 28);
     case 'diamond':
       return new CircleGeometry(1, 4);
+    case 'hex':
+      return new CircleGeometry(1, 6);
     case 'sat':
       return new CircleGeometry(1, 10);
     case 'ship': {
@@ -123,14 +126,33 @@ export function LiveLayers({ proj }: { proj: Projection }) {
 }
 
 function LivePoints({ def, proj }: { def: LiveFeedDef; proj: Projection }) {
-  const entities = useLiveStore((s) => s.feeds[def.id]?.data?.entities);
+  const liveEntities = useLiveStore((s) => s.feeds[def.id]?.data?.entities);
+  const dvrPlayhead = useDvrStore((s) => s.playhead);
+  const dvrSnapshots = useDvrStore((s) => s.snapshots);
   const camDist = useGlobeStore((s) => s.cameraDistance);
   const ref = useRef<InstancedMesh>(null);
   const geometry = useMemo(() => shapeGeometry(def.shape), [def.shape]);
   const material = useMemo(
-    () => new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92, side: DoubleSide, depthWrite: false, toneMapped: false }),
-    [],
+    () =>
+      new MeshBasicMaterial({
+        color: '#ffffff',
+        transparent: true,
+        opacity: def.shape === 'hex' ? 0.55 : 0.92,
+        side: DoubleSide,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    [def.shape],
   );
+  const entities = useMemo(() => {
+    if (dvrPlayhead == null || def.shape === 'sat') return liveEntities;
+    if (dvrSnapshots.length === 0) return liveEntities;
+    let best = dvrSnapshots[0]!;
+    for (const s of dvrSnapshots) {
+      if (Math.abs(s.t - dvrPlayhead) < Math.abs(best.t - dvrPlayhead)) best = s;
+    }
+    return best.feeds[def.id] ?? liveEntities;
+  }, [dvrPlayhead, dvrSnapshots, def.id, def.shape, liveEntities]);
   const list = entities ?? [];
   const capacity = Math.max(1, list.length);
   const moving = def.shape === 'sat' || def.shape === 'plane' || def.shape === 'ship';
@@ -139,7 +161,7 @@ function LivePoints({ def, proj }: { def: LiveFeedDef; proj: Projection }) {
   const layout = () => {
     const mesh = ref.current;
     if (!mesh) return;
-    const now = Date.now();
+    const now = useDvrStore.getState().playhead ?? Date.now();
     // Shrink markers as the camera approaches the surface, so close-ups stay readable.
     const scaleBase = 0.0095 * Math.max(0.12, Math.min(1.6, (camDist - 1) / 2.2));
     const col = new Color();
@@ -163,7 +185,15 @@ function LivePoints({ def, proj }: { def: LiveFeedDef; proj: Projection }) {
       }
       const s =
         scaleBase *
-        (def.shape === 'sat' ? 0.7 : def.shape === 'plane' ? 1 : def.shape === 'ship' ? 0.85 : 0.8 + 1.4 * (e.size ?? 0.4));
+        (def.shape === 'sat'
+          ? 0.7
+          : def.shape === 'plane'
+            ? 1
+            : def.shape === 'ship'
+              ? 0.85
+              : def.shape === 'hex'
+                ? 2.0 + 1.8 * (e.size ?? 0.5)
+                : 0.8 + 1.4 * (e.size ?? 0.4));
       tmpM.makeBasis(vR.multiplyScalar(s), vF.multiplyScalar(s), up.multiplyScalar(s)).setPosition(v0);
       mesh.setMatrixAt(n, tmpM);
       mesh.setColorAt(n, col.set(e.color ?? def.color));
@@ -179,7 +209,7 @@ function LivePoints({ def, proj }: { def: LiveFeedDef; proj: Projection }) {
     layout();
     material.needsUpdate = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, proj, camDist]);
+  }, [list, proj, camDist, dvrPlayhead]);
 
   // Moving objects: recompute positions once per second (satellites, aircraft).
   useFrame((_, dt) => {

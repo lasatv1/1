@@ -74,6 +74,7 @@ jobs:
           VITE_REQUIRE_LOGIN: "true"
           # Public live visit counters (abacus.jasoncameron.dev); remove to disable.
           VITE_COUNTER_NAMESPACE: ${{ github.repository_owner }}-${{ github.event.repository.name }}-cta
+          VITE_LIVE_RELAY_URL: ${{ vars.VITE_LIVE_RELAY_URL }}
         run: |
           npm ci
           npx vite build

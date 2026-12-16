@@ -22,6 +22,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from ..cache import _key
+from ..live_relay import fetch_live_frame
 from ..models import CatalogEntry, CountryNetworkFacts, EventPage, IntelSource, InvestigationIn, InvestigationOut, RelationshipAggregate
 
 router = APIRouter(prefix="/api")
@@ -129,6 +130,27 @@ async def feed_health(request: Request) -> dict:
             for src in srcs
         ]
     }
+
+
+@router.get("/live/frame")
+async def live_frame(
+    request: Request,
+    bbox: Annotated[str | None, Query(max_length=120)] = None,
+) -> dict:
+    """TTL-cached live telemetry frame (EW jamming, special aircraft, IODA outages)."""
+    parsed_bbox: tuple[float, float, float, float] | None = None
+    if bbox is not None:
+        parts = bbox.split(",")
+        if len(parts) != 4:
+            raise HTTPException(400, "bbox must be minLng,minLat,maxLng,maxLat")
+        try:
+            min_lng, min_lat, max_lng, max_lat = (float(p) for p in parts)
+        except ValueError as exc:
+            raise HTTPException(400, "bbox coordinates must be numeric") from exc
+        if not (-180 <= min_lng <= 180 and -180 <= max_lng <= 180 and -90 <= min_lat <= 90 and -90 <= max_lat <= 90 and min_lat <= max_lat):
+            raise HTTPException(400, "bbox coordinates out of range")
+        parsed_bbox = (min_lng, min_lat, max_lng, max_lat)
+    return await fetch_live_frame(request.app.state.settings.enable_keyless_sources, parsed_bbox)
 
 
 @router.get("/sources", response_model=list[IntelSource])

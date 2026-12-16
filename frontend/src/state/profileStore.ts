@@ -6,6 +6,25 @@
  */
 import { create } from 'zustand';
 
+export interface Watchbox {
+  id: string;
+  name: string;
+  /** [minLng, minLat, maxLng, maxLat] */
+  bbox: [number, number, number, number];
+  enabled: boolean;
+}
+
+export const STRATEGIC_CHOKEPOINTS: Watchbox[] = [
+  { id: 'hormuz', name: 'Strait of Hormuz', bbox: [54.0, 24.5, 58.5, 27.5], enabled: false },
+  { id: 'bab-el-mandeb', name: 'Bab el-Mandeb & Red Sea', bbox: [41.5, 11.5, 45.5, 16.0], enabled: false },
+  { id: 'taiwan', name: 'Taiwan Strait', bbox: [117.5, 21.5, 122.5, 26.0], enabled: false },
+  { id: 'baltic-cables', name: 'Baltic Subsea Cables', bbox: [13.0, 54.0, 25.0, 60.5], enabled: false },
+  { id: 'black-sea', name: 'Black Sea', bbox: [27.5, 41.0, 41.5, 47.0], enabled: false },
+  { id: 'malacca', name: 'Strait of Malacca', bbox: [98.5, 1.0, 104.5, 6.0], enabled: false },
+  { id: 'bay-of-bengal', name: 'Bay of Bengal', bbox: [85.0, 14.0, 93.5, 23.0], enabled: false },
+  { id: 'giuk', name: 'GIUK Gap', bbox: [-25.0, 58.0, -3.0, 66.0], enabled: false },
+];
+
 export interface Profile {
   /** Optional, used only for the greeting. */
   name: string;
@@ -20,6 +39,10 @@ export interface Profile {
   lastFailedSeen: number | null;
   /** Start on home when the app opens. */
   startAtHome: boolean;
+  /** AOI polygon/bbox geofence watchboxes. */
+  watchboxes: Watchbox[];
+  /** Optional Discord/Slack/generic webhook URL for watchbox & fusion alerts. */
+  webhookUrl: string;
 }
 
 const KEY = 'rb.profile.v1';
@@ -60,6 +83,8 @@ const defaults = (): Profile => {
     alerts: { quakes: true, conflict: true, minQuakeMag: 4.5, browserNotifications: false },
     lastFailedSeen: null,
     startAtHome: true,
+    watchboxes: [],
+    webhookUrl: '',
   };
 };
 
@@ -97,6 +122,8 @@ const pick = (s: ProfileState): Profile => ({
   alerts: s.alerts,
   lastFailedSeen: s.lastFailedSeen,
   startAtHome: s.startAtHome,
+  watchboxes: s.watchboxes,
+  webhookUrl: s.webhookUrl,
 });
 
 export const useProfileStore = create<ProfileState>((set, get) => ({

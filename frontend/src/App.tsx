@@ -3,6 +3,7 @@ import { PanelLeftOpen, PanelRightOpen } from 'lucide-react';
 import { useDataStore } from '@/state/dataStore';
 import { useAppStore } from '@/state/appStore';
 import { startDerivedPipeline } from '@/state/derivedStore';
+import { startFusionPipeline } from '@/state/fusionStore';
 import { subscribeToUpdates } from '@/lib/data/apiClient';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useLiveClock } from '@/hooks/useLiveClock';
@@ -80,6 +81,7 @@ export function App() {
 
   useEffect(() => {
     startDerivedPipeline();
+    startFusionPipeline();
     void useDataStore.getState().init();
   }, []);
 

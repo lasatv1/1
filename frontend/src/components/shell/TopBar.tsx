@@ -5,6 +5,7 @@ import { isStale } from '@/lib/freshness';
 import { InfoconBadge } from '@/components/panels/LiveViews';
 import { useAppStore, type Overlay } from '@/state/appStore';
 import { useDataStore } from '@/state/dataStore';
+import { useFusionStore } from '@/state/fusionStore';
 import { cx, Kbd } from '@/components/common/ui';
 
 function Logo() {
@@ -47,6 +48,7 @@ export function TopBar() {
   const status = useDataStore((s) => s.datasetStatus);
   const auth = useDataStore((s) => s.auth);
   const sources = useDataStore((s) => s.dataset?.sources);
+  const fusionCount = useFusionStore((s) => s.incidents.length);
   const staleCount = sources?.filter((s) => isStale(s) || s.status === 'degraded' || s.status === 'unavailable').length ?? 0;
 
   return (
@@ -116,6 +118,16 @@ export function TopBar() {
             <AlertTriangle size={12} />
             <span className="hidden lg:inline">{staleCount} stale</span>
           </div>
+        )}
+        {fusionCount > 0 && (
+          <button
+            type="button"
+            onClick={() => useAppStore.getState().setLeftOpen(true)}
+            className="flex h-7 items-center gap-1 whitespace-nowrap rounded-sm border border-[#E07A38]/60 px-2 text-xs text-[#E07A38] hover:bg-elevated"
+            title="Active cross-domain OSINT fusion alerts"
+          >
+            {fusionCount} fusion
+          </button>
         )}
         <InfoconBadge />
         {counterEnabled && <VisitorBadge />}

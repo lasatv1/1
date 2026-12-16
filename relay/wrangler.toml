@@ -1,0 +1,12 @@
+name = "ruster-ball-relay"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+[durable_objects]
+bindings = [
+  { name = "LIVE_RELAY", class_name = "LiveRelayDO" }
+]
+
+[[migrations]]
+tag = "v1"
+new_classes = ["LiveRelayDO"]

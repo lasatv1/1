@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FlaskConical, Radio } from 'lucide-react';
+import { FlaskConical, Pause, Play, Radio, Rewind } from 'lucide-react';
 import { useAppStore } from '@/state/appStore';
 import { useDerivedStore } from '@/state/derivedStore';
 import { useDataStore } from '@/state/dataStore';
+import { useDvrStore } from '@/state/dvrStore';
 import { histogram } from '@/lib/data/aggregate';
 import { TimeHistogram } from '@/components/charts/charts';
 import { fmtInt, fmtRelative, fmtUtc } from '@/lib/format';
@@ -43,6 +44,21 @@ export function Timeline() {
   const visibleCount = useDerivedStore((s) => s.totals.events);
   const dataset = useDataStore((s) => s.dataset);
   const lastRefresh = useDataStore((s) => s.lastRefresh);
+  const dvrPlayhead = useDvrStore((s) => s.playhead);
+  const dvrPlaying = useDvrStore((s) => s.playing);
+  const dvrSpeed = useDvrStore((s) => s.speed);
+
+  useEffect(() => {
+    if (!dvrPlaying) return;
+    const t = window.setInterval(() => {
+      const st = useDvrStore.getState();
+      if (st.playhead == null) return;
+      const next = st.playhead + st.speed * 1000;
+      if (next >= Date.now()) st.goLive();
+      else st.setPlayhead(next);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [dvrPlaying]);
   const events = dataset?.events;
   const extent = dataset?.extent;
   const live = time.preset !== 'custom';
@@ -64,7 +80,11 @@ export function Timeline() {
     <footer className="flex h-[112px] shrink-0 border-t border-line bg-bg-2" aria-label="Live activity timeline">
       <div className="flex w-[256px] shrink-0 flex-col justify-between border-r border-line px-3 py-2.5">
         <div className="flex items-center justify-between">
-          {live ? (
+          {dvrPlayhead != null ? (
+            <Button variant="default" onClick={() => useDvrStore.getState().goLive()} title="Return to live clock">
+              <Radio size={12} /> 4D: {fmtUtc(dvrPlayhead).slice(11)}
+            </Button>
+          ) : live ? (
             <span className="flex items-center gap-2 text-xs font-medium text-ink" title="The window rolls forward with the clock; data refreshes automatically">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sev-low opacity-50 motion-reduce:hidden" />
@@ -78,6 +98,36 @@ export function Timeline() {
             </Button>
           )}
           <UtcClock />
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            title="Rewind 15 min (4D DVR)"
+            onClick={() => useDvrStore.getState().stepMinutes(-15)}
+            className="inline-flex h-5 items-center gap-0.5 rounded-xs border border-line px-1.5 text-[10px] text-ink-2 hover:text-ink"
+          >
+            <Rewind size={10} /> -15m
+          </button>
+          <button
+            type="button"
+            title={dvrPlaying ? 'Pause 4D replay' : 'Play 4D replay'}
+            onClick={() => useDvrStore.getState().togglePlay()}
+            className="inline-flex h-5 items-center gap-0.5 rounded-xs border border-line px-1.5 text-[10px] text-ink-2 hover:text-ink"
+          >
+            {dvrPlaying ? <Pause size={10} /> : <Play size={10} />}
+          </button>
+          <button
+            type="button"
+            title="Cycle 4D replay speed"
+            onClick={() => {
+              const speeds = [1, 10, 60, 300] as const;
+              const next = speeds[(speeds.indexOf(dvrSpeed) + 1) % speeds.length]!;
+              useDvrStore.getState().setSpeed(next);
+            }}
+            className="h-5 rounded-xs border border-line px-1.5 text-[10px] text-ink-3 hover:text-ink"
+          >
+            {dvrSpeed}x
+          </button>
         </div>
         <div className="text-2xs leading-4">
           <div className="text-ink-3">{live ? 'Rolling window' : 'Pinned range'}</div>
